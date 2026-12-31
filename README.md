@@ -10,52 +10,55 @@ La rama `feature/seguimiento-preventiva` contiene:
 - Bandejas de pendientes vencidos y próximos.
 - Evaluación Mejoró / No Mejoró con anotación y medida disciplinaria.
 - Reporte mensual por asesor y exportación XLSX.
-- API preparada para leer la hoja DOTA de SharePoint y almacenar seguimientos con Netlify Blobs.
+- API de Vercel preparada para leer DOTA desde SharePoint y persistir seguimientos en Vercel Blob privado.
 
-**La aplicación sigue en modo demostración por defecto.** Usa asesores ficticios y guarda registros en el navegador. No lee aún el Excel real y no se ha habilitado el API de producción.
+**La aplicación sigue en modo demostración por defecto.** Usa asesores ficticios y guarda registros en el navegador. No lee aún el Excel real y no comparte registros entre supervisores ni dispositivos hasta configurar y proteger el despliegue.
 
-## Ejecución y publicación
+## Despliegue en Vercel
 
-- Para una prueba rápida, abre `index.html` en el navegador: seguirá usando datos ficticios.
-- Para alojar la web con sus funciones de servidor, conecta este repositorio/esta rama a Netlify y despliega desde la raíz. La configuración está en `netlify.toml`.
-- SheetJS 0.20.3 se carga desde su CDN oficial para la exportación XLSX.
+1. Conectar el repositorio `udrojasc/Death-Note` a Vercel.
+2. Importar la rama `feature/seguimiento-preventiva` como preview deployment. No cambiar el sitio existente de GitHub Pages.
+3. Framework preset: Other. Root directory: `./`. No se necesita build command.
+4. Vercel detecta las funciones de `api/` y el Node.js runtime.
+5. Mantener `demoMode: true` para la primera vista previa.
 
-## Conexión SharePoint y almacenamiento compartido
+Vercel genera preview deployments al recibir cambios en ramas conectadas. Ver la documentación de Git integration: https://vercel.com/docs/git
 
-La función `netlify/functions/api.mjs` implementa:
-- `GET /api/advisors`: descarga el libro Excel desde SharePoint, abre la hoja `DOTA` y devuelve los asesores.
-- `GET /api/followups`: lee los seguimientos guardados.
+## API y almacenamiento
+
+- `GET /api/advisors`: descarga el libro Excel desde SharePoint, abre la hoja `DOTA` y devuelve asesores.
+- `GET /api/followups`: lee los seguimientos desde Vercel Blob privado.
 - `POST /api/followups`: valida y registra un seguimiento.
-- `PATCH /api/followups/{id}`: guarda la evaluación y medida de una revisión.
+- `PATCH /api/followups/{id}`: guarda el resultado y la medida de una revisión.
 
-Los seguimientos se guardan en el almacén persistente de Netlify Blobs, compartido entre despliegues del mismo sitio. Es una solución inicial para este volumen; si luego requerimos relaciones complejas o consultas avanzadas, convendrá migrar a una base de datos relacional.
+La API utiliza `@vercel/blob` con acceso privado. Al conectar un Blob Store privado al proyecto, Vercel proporciona el identificador y los tokens OIDC administrados; no deben copiarse al código fuente. Requiere conectar el Blob Store al proyecto desde la pestaña Storage de Vercel.
 
-### Variables de entorno de Netlify
+## Variables de entorno
 
-1. `SHAREPOINT_DOTA_DOWNLOAD_URL`: enlace de descarga del libro Excel. La función añade `download=1` al enlace compartido. Si SharePoint responde con una página del visor en vez de un archivo XLSX, se deberá configurar aquí el enlace directo de descarga.
-2. `APP_ALLOWED_ORIGIN`: origen exacto de la web desplegada, por ejemplo `https://nombre-del-sitio.netlify.app`.
-3. `ENABLE_APP_API`: debe permanecer desactivada hasta que se proteja el sitio y sus funciones para el equipo. Solo entonces poner el valor `true`.
+Configurar en Vercel:
+- `SHAREPOINT_DOTA_DOWNLOAD_URL`: URL HTTPS que descargue el XLSX. El backend añade `download=1`; si SharePoint devuelve HTML del visor, se requiere un vínculo de descarga directa.
+- `APP_ALLOWED_ORIGIN`: origen exacto del sitio, por ejemplo `https://nombre.vercel.app`.
+- `ENABLE_APP_API`: dejar `false` hasta proteger el sitio y las rutas API.
 
-La función devuelve HTTP 503 mientras `ENABLE_APP_API` no sea `true`. El control de origen/CORS no es autenticación.
+`BLOB_STORE_ID` y `VERCEL_OIDC_TOKEN` son administrados por Vercel al conectar Blob Storage. Consulte: https://vercel.com/docs/vercel-blob/using-blob-sdk
 
-Después de desplegar y proteger el sitio, editar `config.js` para establecer `demoMode: false`. `apiBaseUrl` puede permanecer vacío porque las rutas `/api/*` se sirven en el mismo dominio.
+## Excel Online / SharePoint
 
-## Estructura observada en DOTA
-
-La hoja usa estos campos:
+Libro: `DOTACION PREVENTIVA POSTPAGO.xlsx`  
+Hoja: `DOTA`
 
 - A: `USUARIO`
 - B: `Apellidos y Nombres`
 - C: `Estado`
 - D: `Supervisor`
-- J: `Nueva Base` — fuente oficial para el filtro por base.
-- K: `Base` — no se usa para el filtro.
+- J: `Nueva Base` — fuente oficial para el filtro.
+- K: `Base` — no se utiliza para el filtro.
 
-Los datos comienzan debajo de los encabezados de la hoja. El backend localiza la fila de encabezados buscando `USUARIO` y `Apellidos y Nombres`. Solo devuelve campos identificativos y excluye datos salariales.
+El backend localiza encabezados por nombre, no por una fila fija. Solo devuelve campos de identificación; no devuelve datos salariales.
 
-## Seguridad
+## Seguridad antes del uso real
 
-El selector de supervisor es identificación operativa, no autenticación. La app puede contener notas laborales y medidas disciplinarias. No habilites `ENABLE_APP_API` ni cargues datos reales en un despliegue público sin una capa de acceso apropiada para el equipo. No guardes tokens ni credenciales de Microsoft en este repositorio o en el frontend.
+La selección de supervisor sin contraseña identifica al operador, pero no autentica su identidad. Los seguimientos pueden contener anotaciones laborales y medidas disciplinarias. No habilites `ENABLE_APP_API` con datos reales hasta proteger el sitio y sus funciones con una capa de acceso apropiada (por ejemplo, identidad corporativa aprobada). CORS no es autenticación. No guardes tokens ni credenciales de Microsoft en el frontend o en este repositorio.
 
 ## Categorías y medidas
 
