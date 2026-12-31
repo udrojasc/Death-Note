@@ -225,8 +225,8 @@
       writeLocal();
       return;
     }
-    await request('/api/followups', { method: 'POST', body: JSON.stringify(data) });
-    followups.unshift(data);
+    const response = await request('/api/followups', { method: 'POST', body: JSON.stringify(data) });
+    followups.unshift(response.followup || data);
   }
 
   async function updateFollowup(updated) {
