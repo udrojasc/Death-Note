@@ -86,7 +86,7 @@
       usuario: a.usuario || '',
       nombre: a.nombre || a.apellidosYNombres || a['Apellidos y Nombres'] || a.usuario || 'Asesor sin nombre',
       supervisor: a.supervisor || '',
-      base: a.nuevaBase || a['Nueva Base'] || '',
+      base: a.nuevaBase || a['Nueva Base'] || a.base || '',
       estado: a.estado || a['Estado'] || 'Activo'
     }));
   }
