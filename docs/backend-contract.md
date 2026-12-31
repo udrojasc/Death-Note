@@ -15,7 +15,7 @@ La lectura observada encontró:
 - Responsable: `Supervisor`.
 - Campos de base: `Nueva Base` (J) y `Base` (K).
 
-Regla pendiente de confirmar: qué campo de base se debe mostrar y filtrar. Excluir registros cesados del selector de nuevas alertas. No exponer datos de boleta ni compensación.
+Regla confirmada: usar exclusivamente `Nueva Base` (columna J) como base para mostrar y filtrar asesores. La API debe entregar el valor de la columna J en la propiedad `base`. No utilizar la columna K (`Base`) para ese filtro. Excluir registros cesados del selector de nuevas alertas. No exponer datos de boleta ni compensación.
 
 ## Endpoints
 
@@ -30,7 +30,7 @@ Respuesta:
           "usuario": "USR123",
           "nombre": "Apellidos y Nombres",
           "supervisor": "Frank Carrion",
-          "base": "Base operativa",
+          "base": "Valor de la columna Nueva Base (J)",
           "estado": "Activo"
         }
       ]
