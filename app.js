@@ -38,6 +38,12 @@
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   };
+  const dateKey = (value) => {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Lima' }).formatToParts(d);
+    return parts.find((p) => p.type === 'year').value + '-' + parts.find((p) => p.type === 'month').value + '-' + parts.find((p) => p.type === 'day').value;
+  };
   const monthKey = (value) => {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return '';
@@ -106,6 +112,9 @@
 
   function enterApp(name) {
     currentSupervisor = name;
+    document.body.classList.remove('theme-frank', 'theme-josue', 'theme-yudy', 'theme-ulises');
+    const themeClass = { 'Frank Carrion': 'theme-frank', 'Josue Antuares': 'theme-josue', 'Yudy Cordova': 'theme-yudy', 'Ulises Rojas': 'theme-ulises' }[name];
+    if (themeClass) document.body.classList.add(themeClass);
     $('loginScreen').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     $('sideSupervisor').textContent = name;
@@ -208,9 +217,9 @@
   }
 
   function renderSupervisorDashboard() {
-    const day = $('supervisorDay').value || dateOnly(new Date().toISOString());
+    const day = $('supervisorDay').value || dateKey(new Date().toISOString());
     const month = $('supervisorMonth').value || monthNow();
-    const dayRows = followups.filter((f) => dateOnly(f.createdAt) === day);
+    const dayRows = followups.filter((f) => dateKey(f.createdAt) === day);
     const monthRows = followups.filter((f) => monthKey(f.createdAt) === month);
     const supervisors = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
     const getOwner = (f) => f.createdBy || f.supervisor || 'Sin asignar';
@@ -218,7 +227,7 @@
       const daily = dayRows.filter((f) => getOwner(f) === name);
       const rows = monthRows.filter((f) => getOwner(f) === name);
       const closed = rows.filter((f) => f.result && f.reviewedAt);
-      const onTime = closed.filter((f) => new Date(f.reviewedAt).getTime() <= new Date(f.reviewAt).getTime()).length;
+      const onTime = closed.filter((f) => dateKey(f.reviewedAt) === dateKey(f.reviewAt)).length;
       const late = closed.length - onTime;
       const overdueOpen = followups.filter((f) => getOwner(f) === name && !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
       const byDay = {};
@@ -229,17 +238,17 @@
     });
     const total = monthRows.length;
     const closedAll = monthRows.filter((f) => f.result && f.reviewedAt);
-    const onTimeAll = closedAll.filter((f) => new Date(f.reviewedAt).getTime() <= new Date(f.reviewAt).getTime()).length;
+    const onTimeAll = closedAll.filter((f) => dateKey(f.reviewedAt) === dateKey(f.reviewAt)).length;
     const overdueAll = followups.filter((f) => !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
     const peakDay = Math.max(0, ...stats.map((s) => s.daily));
     $('analyticsMonthLabel').textContent = month;
     $('supervisorRankingPeriod').textContent = month;
     $('dailyChartSubtitle').textContent = 'Registrados el ' + day;
+    const punctuality = closedAll.length ? Math.round(onTimeAll / closedAll.length * 100) : null;
     const kpis = [
       ['Compromisos del mes', total, 'Registros creados en el periodo', 'blue'],
-      ['Cierre a tiempo', closedAll.length ? Math.round(onTimeAll / closedAll.length * 100) + '%' : '—', closedAll.length + ' cierres evaluables', 'green'],
-      ['Vencidos sin cerrar', overdueAll, 'Pendientes fuera de plazo al día de hoy', 'red'],
-      ['Mayor carga diaria', peakDay, 'Máximo de registros de un supervisor el ' + day, 'amber']
+      ['Cierre en fecha', punctuality === null ? '—' : punctuality + '%', closedAll.length + ' cierres evaluables · mismo día de revisión', 'green'],
+      ['Vencidos sin cerrar', overdueAll, 'Pendientes fuera de plazo al día de hoy', 'red']
     ];
     $('supervisorKpis').innerHTML = kpis.map((k) => '<article class="supervisor-kpi '+k[3]+'"><span>'+k[0]+'</span><strong>'+k[1]+'</strong><small>'+k[2]+'</small></article>').join('');
     const barList = (items, valueKey, max) => items.map((s) => {
@@ -307,6 +316,7 @@
     $('resultSelect').value = '';
     $('reviewNote').value = '';
     $('disciplineSelect').value = '';
+    $('disciplineSelect').innerHTML = '<option value="">Selecciona una medida</option>' + ['Llamado de atención', 'Suspensión', 'Baja'].map((v) => '<option>' + v + '</option>').join('') + (normalizeText(item.category).includes('faltas') || normalizeText(item.category).includes('tardanzas') ? '<option>Cambio de horario</option>' : '');
     $('disciplineWrap').classList.add('hidden');
     $('disciplineSelect').required = false;
     $('reviewDialog').showModal();
@@ -321,6 +331,7 @@
     if (!result) return showToast('Selecciona el resultado de la revisión.', true);
     if (!String($('reviewNote').value).trim()) return showToast('Agrega una anotación de seguimiento.', true);
     if (result === 'No Mejoró' && !discipline) return showToast('Selecciona la medida disciplinaria correspondiente.', true);
+    if (discipline === 'Cambio de horario' && !(normalizeText(item.category).includes('faltas') || normalizeText(item.category).includes('tardanzas'))) return showToast('El cambio de horario solo aplica a faltas o tardanzas.', true);
     const updated = Object.assign({}, item, {
       result: result,
       reviewNote: $('reviewNote').value.trim(),
@@ -463,6 +474,8 @@
     renderLogin();
     renderSupervisorOptions();
     $('reportMonth').value = monthNow();
+    $('supervisorDay').value = dateKey(new Date().toISOString());
+    $('supervisorMonth').value = monthNow();
     $('reminderAt').min = localInputDate(new Date());
     $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     updateConnectionState();
