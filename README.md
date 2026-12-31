@@ -30,7 +30,7 @@ Formato de asesor esperado:
       "usuario": "usuario de la hoja",
       "nombre": "Apellidos y Nombres",
       "supervisor": "Supervisor asignado",
-      "base": "Base",
+      "base": "Nueva Base",
       "estado": "Activo"
     }
 
@@ -49,7 +49,7 @@ La inspección del libro identificó las columnas A–K; los datos empiezan en l
 - J: `Nueva Base`
 - K: `Base`
 
-Antes de conectar, debe definirse cuál columna de base es la oficial para los filtros. El servicio solo debe exponer los campos necesarios para identificar asesores. No debe devolver Boleta, Nueva Base salarial ni otros datos de compensación.
+La columna J (`Nueva Base`) es la fuente oficial para los filtros por base. El servicio debe mapear su valor al campo `base` de la respuesta del API. La columna K (`Base`) no se utiliza como filtro. El servicio solo debe exponer los campos necesarios para identificar asesores y no debe devolver datos de compensación.
 
 ## Seguridad antes del uso real
 
