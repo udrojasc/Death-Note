@@ -1,0 +1,410 @@
+(function () {
+  'use strict';
+
+  const SUPERVISORS = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
+  const config = window.APP_CONFIG || { apiBaseUrl: '', demoMode: true };
+  const isDemo = !config.apiBaseUrl || config.demoMode;
+  const storageKey = 'preventiva-followups-v1';
+  // Fictional records are used only to preview the interface.
+  const DEMO_ADVISORS = [
+    { id: 'DEMO-001', usuario: 'DEMO001', nombre: 'Asesor de prueba 01', supervisor: 'Frank Carrion', base: 'BASE DEMO', estado: 'Activo' },
+    { id: 'DEMO-002', usuario: 'DEMO002', nombre: 'Asesor de prueba 02', supervisor: 'Yudy Cordova', base: 'BASE DEMO', estado: 'Activo' },
+    { id: 'DEMO-003', usuario: 'DEMO003', nombre: 'Asesor de prueba 03', supervisor: 'Josue Antuares', base: 'BASE DEMO', estado: 'Activo' },
+    { id: 'DEMO-004', usuario: 'DEMO004', nombre: 'Asesor de prueba 04', supervisor: 'Ulises Rojas', base: 'BASE DEMO', estado: 'Activo' }
+  ];
+
+  let currentSupervisor = '';
+  let advisors = [];
+  let followups = [];
+  let editingFollowupId = '';
+  let toastTimer = null;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const asDate = (value) => value ? new Date(value) : null;
+  const dateTime = (value) => {
+    const d = asDate(value);
+    return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima' }).format(d) : '—';
+  };
+  const dateOnly = (value) => {
+    const d = asDate(value);
+    return d && !Number.isNaN(d.getTime()) ? new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'America/Lima' }).format(d) : '—';
+  };
+  const localInputDate = (d) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  };
+  const monthNow = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  };
+  const makeId = () => (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : 'f-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  const advisorById = (advisorId) => advisors.find((a) => String(a.id) === String(advisorId));
+  const isActive = (a) => !a.estado || String(a.estado).toLowerCase() === 'activo' || String(a.estado).toLowerCase() === 'ojt';
+
+  async function request(path, options) {
+    const base = String(config.apiBaseUrl || '').replace(/\/$/, '');
+    const response = await fetch(base + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {}));
+    if (!response.ok) throw new Error('Error del servicio (' + response.status + ').');
+    if (response.status === 204) return null;
+    return response.json();
+  }
+
+  function showToast(message, error) {
+    const node = $('toast');
+    node.textContent = message;
+    node.classList.toggle('error', !!error);
+    node.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove('show'), 3300);
+  }
+
+  function readLocal() {
+    try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); }
+    catch (e) { return []; }
+  }
+  function writeLocal() { localStorage.setItem(storageKey, JSON.stringify(followups)); }
+
+  async function loadData() {
+    if (isDemo) {
+      advisors = DEMO_ADVISORS.slice();
+      followups = readLocal();
+    } else {
+      const roster = await request('/api/advisors');
+      advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
+      const rows = await request('/api/followups');
+      followups = Array.isArray(rows) ? rows : (rows.followups || []);
+    }
+    advisors = advisors.map((a) => ({
+      id: a.id || a.usuario,
+      usuario: a.usuario || '',
+      nombre: a.nombre || a.apellidosYNombres || a['Apellidos y Nombres'] || a.usuario || 'Asesor sin nombre',
+      supervisor: a.supervisor || '',
+      base: a.base || a.nuevaBase || a['Nueva Base'] || '',
+      estado: a.estado || a['Estado'] || 'Activo'
+    }));
+  }
+
+  function updateConnectionState() {
+    $('connectionText').textContent = isDemo ? 'Modo de prueba' : 'Servicio conectado';
+    $('connectionText').parentElement.classList.toggle('connected', !isDemo);
+    $('modeBanner').classList.toggle('hidden', !isDemo);
+  }
+
+  function renderLogin() {
+    $('supervisorButtons').innerHTML = SUPERVISORS.map((name) =>
+      '<button class="supervisor-choice" type="button" data-supervisor="' + esc(name) + '">' + esc(name) + '<small>Entrar al panel →</small></button>'
+    ).join('');
+  }
+
+  function enterApp(name) {
+    currentSupervisor = name;
+    $('loginScreen').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    $('sideSupervisor').textContent = name;
+    $('userAvatar').textContent = name.split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+    $('topAvatar').textContent = $('userAvatar').textContent;
+    $('todayLabel').textContent = new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Lima' }).format(new Date());
+    $('supervisorSelect').value = name;
+    $('registeredAt').textContent = dateTime(new Date().toISOString());
+    renderAgentOptions();
+    renderReportAgentOptions();
+    renderAll();
+  }
+
+  function renderSupervisorOptions() {
+    $('supervisorSelect').innerHTML = SUPERVISORS.map((name) => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join('');
+  }
+
+  function renderAgentOptions() {
+    const mode = $('filterMode').value;
+    const supervisor = $('supervisorSelect').value;
+    const base = $('baseSelect').value;
+    const active = advisors.filter(isActive);
+    const options = mode === 'base'
+      ? active.filter((a) => !base || a.base === base)
+      : active.filter((a) => a.supervisor === supervisor);
+    $('agentSelect').innerHTML = '<option value="">Selecciona un asesor</option>' + options.map((a) =>
+      '<option value="' + esc(a.id) + '">' + esc(a.nombre) + (a.usuario ? ' · ' + esc(a.usuario) : '') + '</option>'
+    ).join('');
+    $('agentSelect').disabled = options.length === 0;
+    $('agentInfo').textContent = isDemo
+      ? 'Asesores ficticios para probar el flujo. No corresponden a la dotación real.'
+      : options.length + ' asesor(es) disponible(s) según la hoja DOTA.';
+    const bases = Array.from(new Set(active.map((a) => a.base).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+    const currentBase = $('baseSelect').value;
+    $('baseSelect').innerHTML = '<option value="">Todas las bases</option>' + bases.map((b) => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
+    if (bases.includes(currentBase)) $('baseSelect').value = currentBase;
+    $('baseFilterWrap').classList.toggle('hidden', mode !== 'base');
+    $('agentSelect').value = '';
+  }
+
+  function renderReportAgentOptions() {
+    const current = $('reportAgent').value;
+    const list = advisors.filter(isActive).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    $('reportAgent').innerHTML = '<option value="">Selecciona un asesor</option>' + list.map((a) =>
+      '<option value="' + esc(a.id) + '">' + esc(a.nombre) + ' · ' + esc(a.supervisor || 'Sin supervisor') + '</option>'
+    ).join('');
+    if (list.some((a) => String(a.id) === current)) $('reportAgent').value = current;
+  }
+
+  function renderPending() {
+    const scope = $('pendingOwnerFilter').value;
+    const now = Date.now();
+    const open = followups.filter((f) => !f.result && (scope === 'all' || f.createdBy === currentSupervisor));
+    const overdue = open.filter((f) => new Date(f.reviewAt).getTime() < now).sort((a, b) => new Date(a.reviewAt) - new Date(b.reviewAt));
+    const upcoming = open.filter((f) => new Date(f.reviewAt).getTime() >= now).sort((a, b) => new Date(a.reviewAt) - new Date(b.reviewAt));
+    $('overdueCount').textContent = overdue.length;
+    $('upcomingCount').textContent = upcoming.length;
+    $('pendingBadge').textContent = open.length;
+    $('pendingOverdue').innerHTML = overdue.length ? overdue.map(cardHtml).join('') : '<div class="empty-state">No tienes revisiones vencidas.<br>Buen trabajo manteniendo el control.</div>';
+    $('pendingUpcoming').innerHTML = upcoming.length ? upcoming.map(cardHtml).join('') : '<div class="empty-state">No hay revisiones próximas.<br>Los nuevos compromisos aparecerán aquí.</div>';
+  }
+
+  function cardHtml(f) {
+    const a = advisorById(f.advisorId);
+    const isOverdue = new Date(f.reviewAt).getTime() < Date.now();
+    return '<article class="followup-card"><div class="followup-top"><div><div class="followup-name">' + esc(a ? a.nombre : f.advisorName || 'Asesor') + '</div><div class="followup-sub">' + esc(f.createdBy || '—') + ' · Registrado ' + esc(dateOnly(f.createdAt)) + '</div></div><span class="category-chip">' + esc(f.category) + '</span></div><p class="followup-objective">' + esc(f.objective) + '</p><div class="followup-meta"><span>' + (isOverdue ? '<strong>Vencido:</strong> ' : 'Revisar: ') + esc(dateTime(f.reviewAt)) + '</span><button class="review-button" type="button" data-review="' + esc(f.id) + '">Evaluar →</button></div></article>';
+  }
+
+  function renderReport() {
+    const advisorId = $('reportAgent').value;
+    const month = $('reportMonth').value || monthNow();
+    if (!advisorId) {
+      $('reportEmpty').classList.remove('hidden');
+      $('reportContent').classList.add('hidden');
+      return;
+    }
+    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && String(f.createdAt || '').slice(0, 7) === month)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const improved = rows.filter((f) => f.result === 'Mejoró').length;
+    const notImproved = rows.filter((f) => f.result === 'No Mejoró').length;
+    const pending = rows.filter((f) => !f.result).length;
+    $('reportEmpty').classList.add('hidden');
+    $('reportContent').classList.remove('hidden');
+    $('reportPeriod').textContent = month;
+    $('reportSummary').innerHTML = [
+      ['Alertas registradas', rows.length, 'Total de compromisos creados', ''],
+      ['Mejoró', improved, 'Revisiones con evolución favorable', 'good'],
+      ['No Mejoró', notImproved, 'Requieren atención y seguimiento', 'bad'],
+      ['Pendientes', pending, 'Aún sin resultado de revisión', '']
+    ].map((x) => '<div class="stat-card ' + x[3] + '"><span>' + x[0] + '</span><strong>' + x[1] + '</strong><small>' + x[2] + '</small></div>').join('');
+    $('reportTable').innerHTML = rows.length ? rows.map((f) => {
+      const resultClass = f.result === 'Mejoró' ? 'result-good' : f.result === 'No Mejoró' ? 'result-bad' : 'result-pending';
+      return '<tr><td>' + esc(dateTime(f.createdAt)) + '</td><td>' + esc(f.category) + '</td><td>' + esc(f.objective) + (f.reviewNote ? '<br><small>' + esc(f.reviewNote) + '</small>' : '') + '</td><td>' + esc(dateTime(f.reviewAt)) + '</td><td><span class="result-tag ' + resultClass + '">' + esc(f.result || 'Pendiente') + '</span></td><td>' + esc(f.discipline || '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="6">No hay alertas registradas para este asesor durante el mes seleccionado.</td></tr>';
+  }
+
+  function renderAll() {
+    renderPending();
+    renderReport();
+  }
+
+  function switchView(name) {
+    document.querySelectorAll('.view').forEach((v) => v.classList.add('hidden'));
+    $('view-' + name).classList.remove('hidden');
+    document.querySelectorAll('.nav-button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+    $('pageTitle').textContent = name === 'new' ? 'Nuevo seguimiento' : name === 'pending' ? 'Pendientes' : 'Reportes';
+    if (name === 'new') $('registeredAt').textContent = dateTime(new Date().toISOString());
+    if (name === 'pending') renderPending();
+    if (name === 'reports') renderReport();
+  }
+
+  async function saveFollowup(data) {
+    if (isDemo) {
+      followups.unshift(data);
+      writeLocal();
+      return;
+    }
+    await request('/api/followups', { method: 'POST', body: JSON.stringify(data) });
+    followups.unshift(data);
+  }
+
+  async function updateFollowup(updated) {
+    if (isDemo) {
+      followups = followups.map((f) => f.id === updated.id ? updated : f);
+      writeLocal();
+      return;
+    }
+    await request('/api/followups/' + encodeURIComponent(updated.id), { method: 'PATCH', body: JSON.stringify(updated) });
+    followups = followups.map((f) => f.id === updated.id ? updated : f);
+  }
+
+  function openReview(followupId) {
+    const item = followups.find((f) => f.id === followupId);
+    if (!item) return;
+    editingFollowupId = followupId;
+    const advisor = advisorById(item.advisorId);
+    $('reviewContext').innerHTML = '<strong>' + esc(advisor ? advisor.nombre : item.advisorName || 'Asesor') + '</strong><br>' + esc(item.category) + ' · Revisión programada: ' + esc(dateTime(item.reviewAt)) + '<br>' + esc(item.objective);
+    $('resultSelect').value = '';
+    $('reviewNote').value = '';
+    $('disciplineSelect').value = '';
+    $('disciplineWrap').classList.add('hidden');
+    $('disciplineSelect').required = false;
+    $('reviewDialog').showModal();
+  }
+
+  async function submitReview(event) {
+    event.preventDefault();
+    const item = followups.find((f) => f.id === editingFollowupId);
+    if (!item) return;
+    const result = $('resultSelect').value;
+    const discipline = $('disciplineSelect').value;
+    if (!result) return showToast('Selecciona el resultado de la revisión.', true);
+    if (!String($('reviewNote').value).trim()) return showToast('Agrega una anotación de seguimiento.', true);
+    if (result === 'No Mejoró' && !discipline) return showToast('Selecciona la medida disciplinaria correspondiente.', true);
+    const updated = Object.assign({}, item, {
+      result: result,
+      reviewNote: $('reviewNote').value.trim(),
+      discipline: result === 'No Mejoró' ? discipline : '',
+      reviewedAt: new Date().toISOString(),
+      reviewedBy: currentSupervisor
+    });
+    try {
+      await updateFollowup(updated);
+      $('reviewDialog').close();
+      renderAll();
+      showToast('Revisión guardada correctamente.');
+    } catch (e) {
+      showToast(e.message || 'No se pudo guardar la revisión.', true);
+    }
+  }
+
+  function exportReport() {
+    const advisorId = $('reportAgent').value;
+    const month = $('reportMonth').value || monthNow();
+    if (!advisorId) return showToast('Selecciona un asesor para exportar.', true);
+    const advisor = advisorById(advisorId);
+    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && String(f.createdAt || '').slice(0, 7) === month);
+    const data = rows.map((f) => ({
+      'Asesor': advisor ? advisor.nombre : f.advisorName || '',
+      'Usuario': advisor ? advisor.usuario : '',
+      'Supervisor': f.createdBy || '',
+      'Base': advisor ? advisor.base : '',
+      'Fecha de registro': dateTime(f.createdAt),
+      'Observación': f.category,
+      'Objetivo específico': f.objective,
+      'Fecha de revisión': dateTime(f.reviewAt),
+      'Resultado': f.result || 'Pendiente',
+      'Anotación de revisión': f.reviewNote || '',
+      'Medida disciplinaria': f.discipline || '',
+      'Fecha de revisión efectiva': f.reviewedAt ? dateTime(f.reviewedAt) : ''
+    }));
+    const filename = 'Seguimiento_' + (advisor ? advisor.nombre : 'Asesor').replace(/[^a-z0-9]/gi, '_') + '_' + month + '.xlsx';
+    if (window.XLSX) {
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Seguimiento');
+      XLSX.writeFile(wb, filename);
+    } else {
+      const header = Object.keys(data[0] || { 'Asesor': '' });
+      const csv = [header].concat(data.map((row) => header.map((key) => row[key] || '')))
+        .map((line) => line.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = filename.replace(/\.xlsx$/, '.csv'); link.click();
+      URL.revokeObjectURL(url);
+    }
+    showToast('Reporte exportado.');
+  }
+
+  function bindEvents() {
+    $('supervisorButtons').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-supervisor]');
+      if (button) enterApp(button.dataset.supervisor);
+    });
+    $('switchUserBtn').addEventListener('click', () => {
+      currentSupervisor = '';
+      $('appShell').classList.add('hidden');
+      $('loginScreen').classList.remove('hidden');
+    });
+    document.querySelectorAll('.nav-button').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
+    $('supervisorSelect').addEventListener('change', renderAgentOptions);
+    $('filterMode').addEventListener('change', renderAgentOptions);
+    $('baseSelect').addEventListener('change', renderAgentOptions);
+    $('pendingOwnerFilter').addEventListener('change', renderPending);
+    $('reportAgent').addEventListener('change', renderReport);
+    $('reportMonth').addEventListener('change', renderReport);
+    $('exportBtn').addEventListener('click', exportReport);
+    $('pendingOverdue').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-review]');
+      if (button) openReview(button.dataset.review);
+    });
+    $('pendingUpcoming').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-review]');
+      if (button) openReview(button.dataset.review);
+    });
+    $('resultSelect').addEventListener('change', () => {
+      const needsDiscipline = $('resultSelect').value === 'No Mejoró';
+      $('disciplineWrap').classList.toggle('hidden', !needsDiscipline);
+      $('disciplineSelect').required = needsDiscipline;
+      if (!needsDiscipline) $('disciplineSelect').value = '';
+    });
+    $('closeDialogBtn').addEventListener('click', () => $('reviewDialog').close());
+    $('cancelReviewBtn').addEventListener('click', () => $('reviewDialog').close());
+    $('reviewForm').addEventListener('submit', submitReview);
+    $('newFollowupForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const advisor = advisorById($('agentSelect').value);
+      if (!advisor) return showToast('Selecciona un asesor válido.', true);
+      const reminder = new Date($('reminderAt').value);
+      if (Number.isNaN(reminder.getTime())) return showToast('Selecciona una fecha de revisión válida.', true);
+      const record = {
+        id: makeId(),
+        advisorId: advisor.id,
+        advisorName: advisor.nombre,
+        createdBy: $('supervisorSelect').value,
+        category: $('categorySelect').value,
+        objective: $('objectiveInput').value.trim(),
+        createdAt: new Date().toISOString(),
+        reviewAt: reminder.toISOString(),
+        result: '',
+        reviewNote: '',
+        discipline: '',
+        reviewedAt: '',
+        reviewedBy: ''
+      };
+      if (!record.category || !record.objective) return showToast('Completa todos los campos obligatorios.', true);
+      try {
+        await saveFollowup(record);
+        $('newFollowupForm').reset();
+        $('supervisorSelect').value = currentSupervisor;
+        $('filterMode').value = 'supervisor';
+        renderAgentOptions();
+        $('registeredAt').textContent = dateTime(new Date().toISOString());
+        $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+        renderAll();
+        showToast('Seguimiento registrado correctamente.');
+      } catch (e) {
+        showToast(e.message || 'No se pudo registrar el seguimiento.', true);
+      }
+    });
+  }
+
+  async function init() {
+    renderLogin();
+    renderSupervisorOptions();
+    $('reportMonth').value = monthNow();
+    $('reminderAt').min = localInputDate(new Date());
+    $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    updateConnectionState();
+    bindEvents();
+    try {
+      await loadData();
+      // Prepare the app behind the login selector; no supervisor is chosen yet.
+      advisors = advisors;
+      $('supervisorSelect').value = SUPERVISORS[0];
+      renderAgentOptions();
+      renderReportAgentOptions();
+      renderAll();
+      $('appShell').classList.add('hidden');
+      $('loginScreen').classList.remove('hidden');
+    } catch (e) {
+      $('agentInfo').textContent = 'No se pudo cargar la dotación. Revisa la conexión del servicio.';
+      showToast('No se pudieron cargar los datos: ' + (e.message || 'error de conexión'), true);
+    }
+  }
+
+  init();
+})();
