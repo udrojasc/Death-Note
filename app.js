@@ -207,9 +207,61 @@
     }).join('') : '<tr><td colspan="6">No hay alertas registradas para este asesor durante el mes seleccionado.</td></tr>';
   }
 
+  function renderSupervisorDashboard() {
+    const day = $('supervisorDay').value || dateOnly(new Date().toISOString());
+    const month = $('supervisorMonth').value || monthNow();
+    const dayRows = followups.filter((f) => dateOnly(f.createdAt) === day);
+    const monthRows = followups.filter((f) => monthKey(f.createdAt) === month);
+    const supervisors = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
+    const getOwner = (f) => f.createdBy || f.supervisor || 'Sin asignar';
+    const stats = supervisors.map((name) => {
+      const daily = dayRows.filter((f) => getOwner(f) === name);
+      const rows = monthRows.filter((f) => getOwner(f) === name);
+      const closed = rows.filter((f) => f.result && f.reviewedAt);
+      const onTime = closed.filter((f) => new Date(f.reviewedAt).getTime() <= new Date(f.reviewAt).getTime()).length;
+      const late = closed.length - onTime;
+      const overdueOpen = followups.filter((f) => getOwner(f) === name && !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
+      const byDay = {};
+      rows.forEach((f) => { const key = dateOnly(f.createdAt); byDay[key] = (byDay[key] || 0) + 1; });
+      const activeDays = Object.keys(byDay).length;
+      const peak = Math.max(0, ...Object.values(byDay));
+      return { name, daily: daily.length, total: rows.length, activeDays, average: activeDays ? rows.length / activeDays : 0, peak, closed: closed.length, onTime, late, overdueOpen, rate: closed.length ? onTime / closed.length * 100 : null };
+    });
+    const total = monthRows.length;
+    const closedAll = monthRows.filter((f) => f.result && f.reviewedAt);
+    const onTimeAll = closedAll.filter((f) => new Date(f.reviewedAt).getTime() <= new Date(f.reviewAt).getTime()).length;
+    const overdueAll = followups.filter((f) => !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
+    const peakDay = Math.max(0, ...stats.map((s) => s.daily));
+    $('analyticsMonthLabel').textContent = month;
+    $('supervisorRankingPeriod').textContent = month;
+    $('dailyChartSubtitle').textContent = 'Registrados el ' + day;
+    const kpis = [
+      ['Compromisos del mes', total, 'Registros creados en el periodo', 'blue'],
+      ['Cierre a tiempo', closedAll.length ? Math.round(onTimeAll / closedAll.length * 100) + '%' : '—', closedAll.length + ' cierres evaluables', 'green'],
+      ['Vencidos sin cerrar', overdueAll, 'Pendientes fuera de plazo al día de hoy', 'red'],
+      ['Mayor carga diaria', peakDay, 'Máximo de registros de un supervisor el ' + day, 'amber']
+    ];
+    $('supervisorKpis').innerHTML = kpis.map((k) => '<article class="supervisor-kpi '+k[3]+'"><span>'+k[0]+'</span><strong>'+k[1]+'</strong><small>'+k[2]+'</small></article>').join('');
+    const barList = (items, valueKey, max) => items.map((s) => {
+      const value = s[valueKey];
+      const pct = max ? value / max * 100 : 0;
+      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><span>'+value+'</span></div><div class="supervisor-bar-track"><i style="width:'+pct+'%"></i></div></div>';
+    }).join('');
+    const dailySorted = [...stats].sort((a,b)=>b.daily-a.daily);
+    $('dailySupervisorChart').innerHTML = dailySorted.length ? barList(dailySorted,'daily',Math.max(1,...dailySorted.map(s=>s.daily))) : '<div class="empty-state">Sin registros para este día.</div>';
+    const monthlySorted = [...stats].sort((a,b)=>(b.rate ?? -1)-(a.rate ?? -1));
+    $('monthlySupervisorChart').innerHTML = monthlySorted.map((s) => {
+      const rate = s.rate === null ? null : Math.round(s.rate);
+      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><span>'+(rate === null ? 'Sin cierres' : rate+'%')+'</span></div><div class="supervisor-bar-track compliance-track"><i style="width:'+(rate === null ? 0 : rate)+'%"></i></div><small class="bar-detail">'+s.onTime+' a tiempo · '+s.late+' tarde · '+s.overdueOpen+' vencidos abiertos</small></div>';
+    }).join('');
+    const sorted = [...stats].sort((a,b)=>b.total-a.total || (a.rate ?? 101)-(b.rate ?? 101));
+    $('supervisorRankingBody').innerHTML = sorted.map((s) => '<tr><td><strong>'+esc(s.name)+'</strong></td><td>'+s.total+'</td><td>'+s.average.toFixed(1)+'</td><td>'+s.peak+'</td><td class="metric-good">'+s.onTime+'</td><td class="metric-late">'+s.late+'</td><td class="metric-overdue">'+s.overdueOpen+'</td><td>'+(s.rate === null ? '—' : Math.round(s.rate)+'%')+'</td></tr>').join('');
+  }
+
   function renderAll() {
     renderPending();
     renderReport();
+    renderSupervisorDashboard();
   }
 
   function switchView(name) {
@@ -222,6 +274,7 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (name === 'reports') renderReport();
+    if (name === 'supervisors') renderSupervisorDashboard();
     renderPending();
   }
 
@@ -344,6 +397,9 @@
     $('pendingOwnerFilter').addEventListener('change', renderPending);
     $('reportAgent').addEventListener('change', renderReport);
     $('reportMonth').addEventListener('change', renderReport);
+    $('supervisorDay').addEventListener('change', renderSupervisorDashboard);
+    $('supervisorMonth').addEventListener('change', renderSupervisorDashboard);
+    $('refreshSupervisorStats').addEventListener('click', renderSupervisorDashboard);
     $('exportBtn').addEventListener('click', exportReport);
     $('pendingOverdue').addEventListener('click', (event) => {
       const button = event.target.closest('[data-review]');
