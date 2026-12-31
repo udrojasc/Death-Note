@@ -4,59 +4,61 @@ Aplicativo web para registrar, revisar y reportar compromisos de mejora de aseso
 
 ## Estado actual
 
-La rama `feature/seguimiento-preventiva` contiene la primera interfaz funcional: selección de supervisor, creación de seguimientos, separación de pendientes vencidos y próximos, evaluación del resultado, registro de medida disciplinaria e informe mensual exportable a Excel.
+La rama `feature/seguimiento-preventiva` contiene:
+- Selección de supervisor.
+- Registro de alertas y programación de la próxima revisión.
+- Bandejas de pendientes vencidos y próximos.
+- Evaluación Mejoró / No Mejoró con anotación y medida disciplinaria.
+- Reporte mensual por asesor y exportación XLSX.
+- API preparada para leer la hoja DOTA de SharePoint y almacenar seguimientos con Netlify Blobs.
 
-**Esta versión está en modo demostración.** Utiliza nombres ficticios de asesores y guarda los seguimientos en el almacenamiento local del navegador. No está conectada todavía al libro real de SharePoint y los registros no se comparten entre supervisores ni dispositivos.
+**La aplicación sigue en modo demostración por defecto.** Usa asesores ficticios y guarda registros en el navegador. No lee aún el Excel real y no se ha habilitado el API de producción.
 
-## Abrir la aplicación
+## Ejecución y publicación
 
-Abrir `index.html` en un navegador o publicarla como sitio estático. Se cargan desde CDN las fuentes tipográficas y la biblioteca SheetJS para exportar archivos XLSX.
+- Para una prueba rápida, abre `index.html` en el navegador: seguirá usando datos ficticios.
+- Para alojar la web con sus funciones de servidor, conecta este repositorio/esta rama a Netlify y despliega desde la raíz. La configuración está en `netlify.toml`.
+- SheetJS 0.20.3 se carga desde su CDN oficial para la exportación XLSX.
 
-## Conexión de datos requerida
+## Conexión SharePoint y almacenamiento compartido
 
-El frontend utiliza un backend HTTPS configurado en `config.js`. Cuando el servicio esté desplegado, establecer su URL en `apiBaseUrl` y cambiar `demoMode` a `false`.
+La función `netlify/functions/api.mjs` implementa:
+- `GET /api/advisors`: descarga el libro Excel desde SharePoint, abre la hoja `DOTA` y devuelve los asesores.
+- `GET /api/followups`: lee los seguimientos guardados.
+- `POST /api/followups`: valida y registra un seguimiento.
+- `PATCH /api/followups/{id}`: guarda la evaluación y medida de una revisión.
 
-Endpoints esperados:
+Los seguimientos se guardan en el almacén persistente de Netlify Blobs, compartido entre despliegues del mismo sitio. Es una solución inicial para este volumen; si luego requerimos relaciones complejas o consultas avanzadas, convendrá migrar a una base de datos relacional.
 
-- `GET /api/advisors` — devuelve la dotación de la hoja DOTA.
-- `GET /api/followups` — devuelve todos los seguimientos.
-- `POST /api/followups` — crea un seguimiento.
-- `PATCH /api/followups/{id}` — actualiza el resultado de una revisión.
+### Variables de entorno de Netlify
 
-Formato de asesor esperado:
+1. `SHAREPOINT_DOTA_DOWNLOAD_URL`: enlace de descarga del libro Excel. La función añade `download=1` al enlace compartido. Si SharePoint responde con una página del visor en vez de un archivo XLSX, se deberá configurar aquí el enlace directo de descarga.
+2. `APP_ALLOWED_ORIGIN`: origen exacto de la web desplegada, por ejemplo `https://nombre-del-sitio.netlify.app`.
+3. `ENABLE_APP_API`: debe permanecer desactivada hasta que se proteja el sitio y sus funciones para el equipo. Solo entonces poner el valor `true`.
 
-    {
-      "id": "identificador estable",
-      "usuario": "usuario de la hoja",
-      "nombre": "Apellidos y Nombres",
-      "supervisor": "Supervisor asignado",
-      "base": "Nueva Base",
-      "estado": "Activo"
-    }
+La función devuelve HTTP 503 mientras `ENABLE_APP_API` no sea `true`. El control de origen/CORS no es autenticación.
 
-Cada seguimiento utiliza un identificador estable y conserva: asesor, supervisor asignado, supervisor que registra, categoría, objetivo, fecha de registro, fecha de revisión, resultado, anotación, medida disciplinaria y fecha/autor de revisión.
+Después de desplegar y proteger el sitio, editar `config.js` para establecer `demoMode: false`. `apiBaseUrl` puede permanecer vacío porque las rutas `/api/*` se sirven en el mismo dominio.
 
-## Excel Online / SharePoint
+## Estructura observada en DOTA
 
-Libro: `DOTACION PREVENTIVA POSTPAGO.xlsx`  
-Hoja: `DOTA`  
-La inspección del libro identificó las columnas A–K; los datos empiezan en la fila 9. Campos necesarios para el aplicativo:
+La hoja usa estos campos:
 
 - A: `USUARIO`
 - B: `Apellidos y Nombres`
 - C: `Estado`
 - D: `Supervisor`
-- J: `Nueva Base`
-- K: `Base`
+- J: `Nueva Base` — fuente oficial para el filtro por base.
+- K: `Base` — no se usa para el filtro.
 
-La columna J (`Nueva Base`) es la fuente oficial para los filtros por base. El servicio debe mapear su valor al campo `base` de la respuesta del API. La columna K (`Base`) no se utiliza como filtro. El servicio solo debe exponer los campos necesarios para identificar asesores y no debe devolver datos de compensación.
+Los datos comienzan debajo de los encabezados de la hoja. El backend localiza la fila de encabezados buscando `USUARIO` y `Apellidos y Nombres`. Solo devuelve campos identificativos y excluye datos salariales.
 
-## Seguridad antes del uso real
+## Seguridad
 
-La selección de supervisor sin contraseña identifica al usuario, pero no verifica su identidad. Si el sitio queda público, cualquier persona que conozca el enlace podría seleccionar otro supervisor. Los seguimientos contienen información laboral, por lo que el backend no debe exponer los datos sin una política de acceso aprobada. Nunca guardar secretos, tokens de Microsoft ni claves privadas en este repositorio o en archivos JavaScript públicos.
+El selector de supervisor es identificación operativa, no autenticación. La app puede contener notas laborales y medidas disciplinarias. No habilites `ENABLE_APP_API` ni cargues datos reales en un despliegue público sin una capa de acceso apropiada para el equipo. No guardes tokens ni credenciales de Microsoft en este repositorio o en el frontend.
 
 ## Categorías y medidas
 
 Categorías: Retención, Contacto efectivo, Adherencia, Ventas, APEX, Penalidades, Faltas y Tardanzas, Calidad y TNPS.
 
-Medidas disciplinarias: Llamado de Atención, Suspensión y Baja.
+Medidas: Llamado de Atención, Suspensión y Baja.
