@@ -14,3 +14,9 @@
 .embedded-pending{margin-top:38px;padding-top:29px;border-top:1px solid var(--line);scroll-margin-top:22px}
 .embedded-pending .page-intro{margin-bottom:18px}
 @media(max-width:800px){.embedded-pending{margin-top:28px;padding-top:22px}}
+
+/* Panel principal: prioridades visibles antes del formulario y resumen persistente. */
+.pending-summary{display:grid;grid-template-columns:minmax(150px,190px) minmax(170px,210px) 1fr;gap:12px;align-items:stretch;margin:20px 0 8px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff;box-shadow:var(--shadow)}
+.summary-item{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;align-items:center;gap:2px 10px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;text-align:left;color:var(--ink)}.summary-item:hover{border-color:#aab9e9;background:#fafbff}.summary-label{grid-column:1;color:#8995a6;font-size:9px;font-weight:800;letter-spacing:.9px}.summary-item strong{grid-column:2;grid-row:1/3;font:800 24px Manrope,sans-serif}.summary-overdue strong{color:var(--red)}.summary-upcoming strong{color:#b77b35}.summary-item small{color:#98a2b1;font-size:9px}.summary-hint{align-self:center;padding:0 10px;color:#8a96a7;font-size:10px;line-height:1.5}#pendingSection{margin-top:22px;padding-top:22px;border-top:1px solid var(--line);scroll-margin-top:18px}.nav-count.has-overdue{background:#9d3f49;color:#fff}
+@media(max-width:800px){.pending-summary{grid-template-columns:1fr 1fr}.summary-hint{grid-column:1/-1;padding:2px 4px}}
+@media(max-width:540px){.pending-summary{gap:7px;padding:8px}.summary-item{padding:8px}.summary-item strong{font-size:21px}.summary-label{font-size:8px}}
