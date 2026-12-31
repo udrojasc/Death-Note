@@ -266,9 +266,9 @@
 
   function switchView(name) {
     document.querySelectorAll('.view').forEach((v) => v.classList.add('hidden'));
-    $('view-' + (name === 'reports' ? 'reports' : 'new')).classList.remove('hidden');
+    $('view-' + (name === 'reports' ? 'reports' : name === 'supervisors' ? 'supervisors' : 'new')).classList.remove('hidden');
     document.querySelectorAll('.nav-button').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
-    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : 'Panel principal';
+    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : name === 'supervisors' ? 'Control de supervisores' : 'Panel principal';
     if (name === 'new') {
       $('registeredAt').textContent = dateTime(new Date().toISOString());
       window.scrollTo({ top: 0, behavior: 'smooth' });
