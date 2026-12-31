@@ -210,12 +210,19 @@
   }
 
   function switchView(name) {
+    const combinedView = name === 'new' || name === 'pending';
     document.querySelectorAll('.view').forEach((v) => v.classList.add('hidden'));
-    $('view-' + name).classList.remove('hidden');
+    $('view-' + (combinedView ? 'new' : 'reports')).classList.remove('hidden');
     document.querySelectorAll('.nav-button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
-    $('pageTitle').textContent = name === 'new' ? 'Nuevo seguimiento' : name === 'pending' ? 'Pendientes' : 'Reportes';
-    if (name === 'new') $('registeredAt').textContent = dateTime(new Date().toISOString());
-    if (name === 'pending') renderPending();
+    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : 'Seguimientos';
+    if (name === 'new') {
+      $('registeredAt').textContent = dateTime(new Date().toISOString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (name === 'pending') {
+      renderPending();
+      $('pendingSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     if (name === 'reports') renderReport();
   }
 
