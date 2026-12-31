@@ -3,7 +3,7 @@
 
   const SUPERVISORS = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
   const config = window.APP_CONFIG || { apiBaseUrl: '', demoMode: true };
-  const isDemo = !config.apiBaseUrl || config.demoMode;
+  const isDemo = config.demoMode === true;
   const storageKey = 'preventiva-followups-v1';
   // Fictional records are used only to preview the interface.
   const DEMO_ADVISORS = [
@@ -46,7 +46,8 @@
   };
   const makeId = () => (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : 'f-' + Date.now() + '-' + Math.random().toString(16).slice(2);
   const advisorById = (advisorId) => advisors.find((a) => String(a.id) === String(advisorId));
-  const isActive = (a) => !a.estado || String(a.estado).toLowerCase() === 'activo' || String(a.estado).toLowerCase() === 'ojt';
+  const normalizeText = (value) => String(value == null ? '' : value).trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+  const isActive = (a) => ['activo', 'ojt'].includes(normalizeText(a.estado));
 
   async function request(path, options) {
     const base = String(config.apiBaseUrl || '').replace(/\/$/, '');
@@ -85,9 +86,9 @@
       id: a.id || a.usuario,
       usuario: a.usuario || '',
       nombre: a.nombre || a.apellidosYNombres || a['Apellidos y Nombres'] || a.usuario || 'Asesor sin nombre',
-      supervisor: a.supervisor || '',
-      base: a.nuevaBase || a['Nueva Base'] || a.base || '',
-      estado: a.estado || a['Estado'] || 'Activo'
+      supervisor: String(a.supervisor || a['Supervisor'] || '').trim(),
+      base: String(a.nuevaBase || a['Nueva Base'] || a.base || '').trim(),
+      estado: String(a.estado || a['Estado'] || 'Activo').trim()
     }));
   }
 
@@ -112,6 +113,7 @@
     $('topAvatar').textContent = $('userAvatar').textContent;
     $('todayLabel').textContent = new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Lima' }).format(new Date());
     $('supervisorSelect').value = name;
+    $('supervisorSelect').disabled = true;
     $('registeredAt').textContent = dateTime(new Date().toISOString());
     renderAgentOptions();
     renderReportAgentOptions();
@@ -128,8 +130,8 @@
     const base = $('baseSelect').value;
     const active = advisors.filter(isActive);
     const options = mode === 'base'
-      ? active.filter((a) => !base || a.base === base)
-      : active.filter((a) => a.supervisor === supervisor);
+      ? active.filter((a) => !base || normalizeText(a.base) === normalizeText(base))
+      : active.filter((a) => normalizeText(a.supervisor) === normalizeText(supervisor));
     $('agentSelect').innerHTML = '<option value="">Selecciona un asesor</option>' + options.map((a) =>
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + (a.usuario ? ' · ' + esc(a.usuario) : '') + '</option>'
     ).join('');
@@ -147,7 +149,8 @@
 
   function renderReportAgentOptions() {
     const current = $('reportAgent').value;
-    const list = advisors.filter(isActive).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    // Keep former advisers available for historical reports, even when they are no longer active.
+    const list = advisors.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     $('reportAgent').innerHTML = '<option value="">Selecciona un asesor</option>' + list.map((a) =>
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + ' · ' + esc(a.supervisor || 'Sin supervisor') + '</option>'
     ).join('');
@@ -285,8 +288,9 @@
     const data = rows.map((f) => ({
       'Asesor': advisor ? advisor.nombre : f.advisorName || '',
       'Usuario': advisor ? advisor.usuario : '',
-      'Supervisor': f.advisorSupervisor || f.supervisor || f.createdBy || '',
-      'Base': advisor ? advisor.base : '',
+      'Supervisor del asesor': f.advisorSupervisor || f.supervisor || '',
+      'Registrado por': f.createdBy || '',
+      'Nueva Base': advisor ? advisor.base : '',
       'Fecha de registro': dateTime(f.createdAt),
       'Observación': f.category,
       'Objetivo específico': f.objective,
@@ -298,7 +302,8 @@
     }));
     const filename = 'Seguimiento_' + (advisor ? advisor.nombre : 'Asesor').replace(/[^a-z0-9]/gi, '_') + '_' + month + '.xlsx';
     if (window.XLSX) {
-      const ws = XLSX.utils.json_to_sheet(data);
+      const exportHeaders = ['Asesor', 'Usuario', 'Supervisor del asesor', 'Registrado por', 'Nueva Base', 'Fecha de registro', 'Observación', 'Objetivo específico', 'Fecha de revisión', 'Resultado', 'Anotación de revisión', 'Medida disciplinaria', 'Fecha de revisión efectiva'];
+      const ws = XLSX.utils.json_to_sheet(data, { header: exportHeaders });
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Seguimiento');
       XLSX.writeFile(wb, filename);
@@ -356,13 +361,14 @@
       if (!advisor) return showToast('Selecciona un asesor válido.', true);
       const reminder = new Date($('reminderAt').value);
       if (Number.isNaN(reminder.getTime())) return showToast('Selecciona una fecha de revisión válida.', true);
+      if (reminder.getTime() <= Date.now()) return showToast('La fecha de revisión debe ser futura.', true);
       const record = {
         id: makeId(),
         advisorId: advisor.id,
         advisorName: advisor.nombre,
         createdBy: currentSupervisor,
         advisorSupervisor: advisor.supervisor,
-        supervisor: $('supervisorSelect').value,
+        supervisor: currentSupervisor,
         category: $('categorySelect').value,
         objective: $('objectiveInput').value.trim(),
         createdAt: new Date().toISOString(),
@@ -403,6 +409,7 @@
       // Prepare the app behind the login selector; no supervisor is chosen yet.
       advisors = advisors;
       $('supervisorSelect').value = SUPERVISORS[0];
+      $('supervisorSelect').disabled = true;
       renderAgentOptions();
       renderReportAgentOptions();
       renderAll();
