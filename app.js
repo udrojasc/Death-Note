@@ -166,6 +166,9 @@
     $('overdueCount').textContent = overdue.length;
     $('upcomingCount').textContent = upcoming.length;
     $('pendingBadge').textContent = open.length;
+    $('overdueSummary').textContent = overdue.length;
+    $('upcomingSummary').textContent = upcoming.length;
+    $('pendingBadge').classList.toggle('has-overdue', overdue.length > 0);
     $('pendingOverdue').innerHTML = overdue.length ? overdue.map(cardHtml).join('') : '<div class="empty-state">No tienes revisiones vencidas.<br>Buen trabajo manteniendo el control.</div>';
     $('pendingUpcoming').innerHTML = upcoming.length ? upcoming.map(cardHtml).join('') : '<div class="empty-state">No hay revisiones próximas.<br>Los nuevos compromisos aparecerán aquí.</div>';
   }
@@ -210,20 +213,16 @@
   }
 
   function switchView(name) {
-    const combinedView = name === 'new' || name === 'pending';
     document.querySelectorAll('.view').forEach((v) => v.classList.add('hidden'));
-    $('view-' + (combinedView ? 'new' : 'reports')).classList.remove('hidden');
-    document.querySelectorAll('.nav-button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
-    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : 'Seguimientos';
+    $('view-' + (name === 'reports' ? 'reports' : 'new')).classList.remove('hidden');
+    document.querySelectorAll('.nav-button').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
+    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : 'Panel principal';
     if (name === 'new') {
       $('registeredAt').textContent = dateTime(new Date().toISOString());
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    if (name === 'pending') {
-      renderPending();
-      $('pendingSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
     if (name === 'reports') renderReport();
+    renderPending();
   }
 
   async function saveFollowup(data) {
@@ -338,6 +337,7 @@
       $('loginScreen').classList.remove('hidden');
     });
     document.querySelectorAll('.nav-button').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
+    document.querySelectorAll('[data-jump-pending]').forEach((button) => button.addEventListener('click', () => { if ($('view-new').classList.contains('hidden')) switchView('new'); $('pendingSection').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
     $('supervisorSelect').addEventListener('change', renderAgentOptions);
     $('filterMode').addEventListener('change', renderAgentOptions);
     $('baseSelect').addEventListener('change', renderAgentOptions);
