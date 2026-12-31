@@ -1,8 +1,7 @@
 window.APP_CONFIG = {
-  // Leave empty while using the browser-only prototype.
-  // Set this to the HTTPS URL of the backend when it is deployed.
+  // Empty means same-origin API routes (/api/*) on the Netlify site.
   apiBaseUrl: "",
-  // Demo mode uses fictional advisers and browser-local storage.
-  // Set to false when apiBaseUrl points to the real connected service.
+  // Keep true until the site and its API are protected for the internal team.
+  // Switch to false only after configuring the backend environment variables.
   demoMode: true
 };
