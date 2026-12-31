@@ -46,7 +46,7 @@
   };
   const makeId = () => (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : 'f-' + Date.now() + '-' + Math.random().toString(16).slice(2);
   const advisorById = (advisorId) => advisors.find((a) => String(a.id) === String(advisorId));
-  const normalizeText = (value) => String(value == null ? '' : value).trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+  const normalizeText = (value) => String(value == null ? '' : value).trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const isActive = (a) => ['activo', 'ojt'].includes(normalizeText(a.estado));
 
   async function request(path, options) {
