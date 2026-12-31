@@ -1,40 +1,43 @@
-# Despliegue de prueba y puesta en marcha
+# Despliegue de prueba y puesta en marcha en Vercel
 
-## 1. Sitio de demostración
+## 1. Vista previa segura
 
-1. En Netlify, importar el repositorio `udrojasc/Death-Note`.
-2. Elegir la rama `feature/seguimiento-preventiva`.
-3. Publicar desde la raíz del repositorio; `netlify.toml` configura el directorio y las funciones.
-4. Mantener `config.js` con `demoMode: true`. La página mostrará asesores ficticios y los registros quedarán solamente en el navegador.
+1. Inicia sesión en Vercel y conecta tu cuenta de GitHub.
+2. Importa el repositorio `udrojasc/Death-Note`.
+3. Elige `feature/seguimiento-preventiva` para el primer preview deployment.
+4. Configura Framework Preset = Other, Root Directory = `./`, sin build command y output directory vacío.
+5. Deja `config.js` en `demoMode: true`. La página usa solo asesores ficticios y localStorage.
 
-La cuenta de Netlify debe estar conectada al repositorio. Esta rama no debe convertirse en la rama de producción de un sitio existente sin revisar primero el sitio actual.
+No es necesario cambiar el sitio que ya está publicado en GitHub Pages. Vercel crea una URL de preview distinta para la rama.
 
-## 2. Configurar lectura de DOTA
+## 2. Conectar Vercel Blob privado
 
-En las variables de entorno del proyecto Netlify:
+1. En el proyecto de Vercel, abre Storage.
+2. Crea un Blob Store y elige acceso **Private**.
+3. Conecta el store al proyecto en los entornos Preview y Production.
+4. Vercel administrará las variables OIDC requeridas por el SDK.
 
-- `SHAREPOINT_DOTA_DOWNLOAD_URL`: enlace HTTPS que realmente descargue el libro XLSX.
-- `APP_ALLOWED_ORIGIN`: origen exacto de la URL de la aplicación.
+El API guarda cada seguimiento en un objeto privado independiente. Vercel Blob soporta almacenamiento privado y funciones de lectura/escritura desde servidor.
 
-El backend agrega `download=1` al enlace suministrado y verifica que la respuesta sea un archivo XLSX. Si SharePoint entrega HTML del visor, no se procesan los datos: habrá que sustituir el valor por el enlace de descarga directa. No se guarda el vínculo en el código fuente.
+## 3. Variables del proyecto
 
-La función lee la hoja DOTA y mapea la columna J (`Nueva Base`) a la propiedad `base` que consume el frontend.
+Configura:
+- `SHAREPOINT_DOTA_DOWNLOAD_URL`: enlace de descarga directa del XLSX de SharePoint.
+- `APP_ALLOWED_ORIGIN`: origen exacto de la URL de preview (y el de producción si difiere).
+- `ENABLE_APP_API=false`: mantener desactivado hasta definir el acceso autorizado.
 
-## 3. Proteger antes de habilitar datos reales
+No agregues `BLOB_READ_WRITE_TOKEN` manualmente si el proyecto usa OIDC con el Blob Store conectado. No compartas tokens por el chat.
 
-El repositorio es público y la pantalla de selección de supervisor no verifica identidad. Los seguimientos pueden incluir anotaciones y medidas disciplinarias. Antes de habilitar el API, configura una capa de acceso para el sitio completo y sus funciones, adecuada para el equipo y autorizada por la organización.
+La función agrega `download=1` al enlace de SharePoint y verifica que reciba un XLSX real. Si el enlace solo abre el visor HTML, habrá que usar la URL directa de descarga o una integración autorizada de Microsoft Graph.
 
-Después de confirmar que la protección también cubre `/api/*`, establece `ENABLE_APP_API=true`. CORS ayuda a limitar llamadas desde navegadores de otros orígenes, pero no sustituye la autenticación.
+## 4. Protección antes de activar datos laborales
 
-Para cumplir el requisito de no pedir una contraseña distinta al seleccionar al supervisor, la alternativa adecuada es proteger el acceso externo mediante identidad corporativa/SSO, manteniendo el selector interno solo como identificación operativa. No habilites el API público con la única protección del selector.
+El selector de supervisor no valida identidad. Antes de habilitar el API se debe proteger el sitio completo y sus rutas `/api/*` con identidad/autorización adecuada para el equipo (idealmente identidad corporativa aprobada). CORS solo restringe navegadores de otros orígenes, no bloquea llamadas directas.
 
-## 4. Activar el frontend conectado
+Mantener el API apagado hasta completar esta protección. Una vez protegidos sitio y funciones, activar `ENABLE_APP_API=true` y cambiar `demoMode` a `false` en `config.js`.
 
-Solo después de proteger el sitio y configurar las variables del servidor:
-1. Cambia `demoMode` a `false` en `config.js`.
-2. Deja `apiBaseUrl` vacío para utilizar las rutas del mismo dominio.
-3. Despliega de nuevo y valida primero con registros de prueba autorizados.
+## 5. Validación de DOTA
 
-## 5. Persistencia
+La fuente oficial de base es `Nueva Base`, columna J. La columna K (`Base`) no se utiliza para el filtro. El API excluye asesores cesados de registros nuevos, pero conserva su ficha para reportes históricos.
 
-El API guarda cada seguimiento como un elemento independiente de Netlify Blobs. No modifica el Excel de dotación; DOTA sigue siendo una fuente de lectura. Los seguimientos permanecen en el almacenamiento de Netlify cuando se publica una nueva versión.
+La API nunca devuelve las columnas salariales de DOTA.
