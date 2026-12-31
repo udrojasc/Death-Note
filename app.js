@@ -38,6 +38,12 @@
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   };
+  const monthKey = (value) => {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'America/Lima' }).formatToParts(d);
+    return parts.find((p) => p.type === 'year').value + '-' + parts.find((p) => p.type === 'month').value;
+  };
   const makeId = () => (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : 'f-' + Date.now() + '-' + Math.random().toString(16).slice(2);
   const advisorById = (advisorId) => advisors.find((a) => String(a.id) === String(advisorId));
   const isActive = (a) => !a.estado || String(a.estado).toLowerCase() === 'activo' || String(a.estado).toLowerCase() === 'ojt';
@@ -175,7 +181,7 @@
       $('reportContent').classList.add('hidden');
       return;
     }
-    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && String(f.createdAt || '').slice(0, 7) === month)
+    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && monthKey(f.createdAt) === month)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const improved = rows.filter((f) => f.result === 'Mejoró').length;
     const notImproved = rows.filter((f) => f.result === 'No Mejoró').length;
@@ -275,11 +281,11 @@
     const month = $('reportMonth').value || monthNow();
     if (!advisorId) return showToast('Selecciona un asesor para exportar.', true);
     const advisor = advisorById(advisorId);
-    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && String(f.createdAt || '').slice(0, 7) === month);
+    const rows = followups.filter((f) => String(f.advisorId) === String(advisorId) && monthKey(f.createdAt) === month);
     const data = rows.map((f) => ({
       'Asesor': advisor ? advisor.nombre : f.advisorName || '',
       'Usuario': advisor ? advisor.usuario : '',
-      'Supervisor': f.createdBy || '',
+      'Supervisor': f.advisorSupervisor || f.supervisor || f.createdBy || '',
       'Base': advisor ? advisor.base : '',
       'Fecha de registro': dateTime(f.createdAt),
       'Observación': f.category,
