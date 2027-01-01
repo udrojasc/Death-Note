@@ -1,0 +1,21 @@
+name: Validate application syntax
+on:
+  push:
+    branches: [feature/seguimiento-preventiva]
+  pull_request:
+    branches: [main, master]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check api/index.mjs
+          node --check lib/server.mjs
+      - name: Check Vercel configuration
+        run: node -e "JSON.parse(require('node:fs').readFileSync('vercel.json','utf8'))"
