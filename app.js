@@ -16,6 +16,9 @@
   let currentSupervisor = '';
   let advisors = [];
   let followups = [];
+  let qualityAlerts = [];
+  let activeQualityAlertId = '';
+  let qualityPollTimer = null;
   let editingFollowupId = '';
   let toastTimer = null;
   let dotaSyncTimer = null;
@@ -63,10 +66,13 @@
 
   async function request(path, options) {
     const base = String(config.apiBaseUrl || '').replace(/\/$/, '');
-    const response = await fetch(base + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {}));
-    if (!response.ok) throw new Error('Error del servicio (' + response.status + ').');
-    if (response.status === 204) return null;
-    return response.json();
+    const response = await fetch(base + path, Object.assign({
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }
+    }, options || {}));
+    const payload = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload && payload.error ? payload.error : 'Error del servicio (' + response.status + ').');
+    return payload;
   }
 
   function showToast(message, error) {
@@ -196,8 +202,36 @@
 
   function renderLogin() {
     $('supervisorButtons').innerHTML = SUPERVISORS.map((name) =>
-      '<button class="supervisor-choice" type="button" data-supervisor="' + esc(name) + '">' + esc(name) + '<small>Entrar al panel →</small></button>'
+      '<button class="supervisor-choice" type="button" data-supervisor="' + esc(name) + '">' + esc(name) + '<small>' + (isDemo ? 'Vista de prueba →' : 'Ingresar →') + '</small></button>'
     ).join('');
+  }
+
+  async function signInSupervisor(name) {
+    const password = $('loginPassword').value;
+    if (!password) {
+      $('loginMessage').textContent = 'Ingresa tu contraseña antes de seleccionar tu usuario.';
+      $('loginPassword').focus();
+      return;
+    }
+    $('loginMessage').textContent = 'Verificando acceso...';
+    try {
+      await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ supervisor: name, password })
+      });
+      $('loginPassword').value = '';
+      await loadData();
+      updateConnectionState();
+      updateDotaSyncStatus(lastDotaSyncAt);
+      startDotaAutoRefresh();
+      enterApp(name);
+      await refreshQualityAlerts(true);
+      startQualityPolling();
+    } catch (error) {
+      $('loginMessage').textContent = error.message || 'No se pudo iniciar sesión.';
+      $('loginPassword').value = '';
+      $('loginPassword').focus();
+    }
   }
 
   function enterApp(name) {
@@ -216,6 +250,10 @@
     renderAgentOptions();
     renderReportAgentOptions();
     renderAll();
+    if (!isDemo) {
+      $('modeBanner').classList.add('hidden');
+      $('pendingOwnerFilter').value = 'mine';
+    }
   }
 
   function renderSupervisorOptions() {
@@ -390,15 +428,17 @@
 
   function switchView(name) {
     document.querySelectorAll('.view').forEach((v) => v.classList.add('hidden'));
-    $('view-' + (name === 'reports' ? 'reports' : name === 'supervisors' ? 'supervisors' : 'new')).classList.remove('hidden');
+    const viewId = name === 'reports' ? 'reports' : name === 'supervisors' ? 'supervisors' : name === 'quality' ? 'quality' : 'new';
+    $('view-' + viewId).classList.remove('hidden');
     document.querySelectorAll('.nav-button').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
-    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : name === 'supervisors' ? 'Control de supervisores' : 'Panel principal';
+    $('pageTitle').textContent = name === 'reports' ? 'Reportes' : name === 'supervisors' ? 'Control de supervisores' : name === 'quality' ? 'Alertas de calidad' : 'Panel principal';
     if (name === 'new') {
       $('registeredAt').textContent = dateTime(new Date().toISOString());
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (name === 'reports') renderReport();
     if (name === 'supervisors') renderSupervisorDashboard();
+    if (name === 'quality') refreshQualityAlerts(true);
     renderPending();
   }
 
@@ -505,13 +545,110 @@
     showToast('Reporte exportado.');
   }
 
+  async function refreshQualityAlerts(silent) {
+    if (isDemo || !currentSupervisor) return;
+    try {
+      const previousIds = new Set(qualityAlerts.map((alert) => alert.id));
+      const payload = await request('/api/quality-alerts');
+      qualityAlerts = Array.isArray(payload.alerts) ? payload.alerts : [];
+      renderQualityAlerts();
+      const outstanding = qualityAlerts.filter((alert) => ['pending', 'unassigned'].includes(alert.status)).length;
+      $('qualityBadge').textContent = outstanding > 99 ? '99+' : String(outstanding);
+      $('qualityBadge').classList.toggle('hidden', outstanding === 0);
+      const added = qualityAlerts.filter((alert) => !previousIds.has(alert.id) && ['pending', 'unassigned'].includes(alert.status)).length;
+      if (!silent && added) showToast(added + ' nueva(s) alerta(s) de calidad.');
+    } catch (error) {
+      if (!silent) showToast(error.message || 'No se pudieron actualizar las alertas.', true);
+    }
+  }
+
+  function renderQualityAlerts() {
+    const root = $('qualityAlertList');
+    if (!qualityAlerts.length) {
+      root.innerHTML = '<div class="empty-state">No tienes alertas de calidad pendientes.<br>Las nuevas auditorías aparecerán aquí automáticamente.</div>';
+      return;
+    }
+    root.innerHTML = qualityAlerts.map((alert) => {
+      const statusLabel = alert.status === 'pending' ? 'Pendiente de compromiso' :
+        alert.status === 'committed' ? 'Compromiso generado' :
+        alert.status === 'closed' ? 'Seguimiento cerrado' : 'Requiere asignación';
+      const statusClass = alert.status === 'committed' ? 'committed' : alert.status === 'closed' ? 'closed' : alert.status === 'unassigned' ? 'unassigned' : '';
+      const canCommit = ['pending', 'unassigned'].includes(alert.status) && alert.advisorId && isActive({ estado: alert.advisorStatus });
+      const callLabel = alert.callDate ? dateOnly(alert.callDate) : 'Fecha no disponible';
+      const category = alert.errorCategory || 'Sin categoría informada';
+      const detail = alert.errorDetail || 'Sin detalle informado';
+      const action = canCommit
+        ? '<button class="primary-button" type="button" data-quality-commit="' + esc(alert.id) + '">Atender y crear compromiso →</button>'
+        : alert.status === 'committed' ? '<span class="form-note">Compromiso #' + esc(alert.commitmentId || 'registrado') + '</span>' :
+          alert.status === 'closed' ? '<span class="form-note">Resultado: ' + esc(alert.result || 'Cerrado') + '</span>' :
+          '<span class="form-note">No se pudo asociar con un asesor activo de DOTA. Requiere revisión.</span>';
+      return '<article class="quality-alert-card"><div class="quality-alert-top"><div><div class="quality-alert-name">' + esc(alert.advisorName || 'Asesor no identificado') + '</div><div class="quality-alert-meta">' + esc(alert.advisorUser || 'Sin usuario') + ' · ' + esc(alert.advisorBase || 'Base no disponible') + ' · Llamada: ' + esc(callLabel) + '</div></div><span class="quality-status ' + statusClass + '">' + esc(statusLabel) + '</span></div><div class="quality-alert-tags"><span class="quality-alert-tag">Monitor: ' + esc(alert.monitor || '—') + '</span><span class="quality-alert-tag">SN: ' + esc(alert.sn || '—') + '</span><span class="quality-alert-tag">N.º llamada: ' + esc(alert.callNumber || '—') + '</span><span class="quality-alert-tag">Supervisor: ' + esc(alert.advisorSupervisor || 'Sin asignar') + '</span></div><p class="quality-alert-detail"><strong>' + esc(category) + '</strong><br>' + esc(detail) + '</p><div class="quality-alert-actions">' + action + '<small class="field-hint">Detectada: ' + esc(dateTime(alert.createdAt)) + '</small></div></article>';
+    }).join('');
+  }
+
+  function startQualityPolling() {
+    if (isDemo || qualityPollTimer) return;
+    qualityPollTimer = window.setInterval(() => refreshQualityAlerts(true), 60_000);
+  }
+
+  function openQualityCommitment(alertId) {
+    const alert = qualityAlerts.find((item) => item.id === alertId);
+    if (!alert) return;
+    activeQualityAlertId = alertId;
+    $('qualityCommitmentContext').innerHTML = '<strong>' + esc(alert.advisorName) + '</strong><br>SN ' + esc(alert.sn || '—') + ' · ' + esc(alert.errorCategory || 'Error de calidad') + '<br>' + esc(alert.errorDetail || 'Sin detalle') + '<br><small>Monitor: ' + esc(alert.monitor || '—') + ' · Llamada: ' + esc(dateOnly(alert.callDate)) + '</small>';
+    $('qualityObjective').value = 'Corregir el hallazgo de calidad indicado y demostrar la aplicación del procedimiento correcto en las siguientes llamadas. El supervisor verificará la mejora en la fecha programada.';
+    $('qualityReviewAt').min = localInputDate(new Date());
+    $('qualityReviewAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    $('qualityCommitmentDialog').showModal();
+  }
+
+  async function submitQualityCommitment(event) {
+    event.preventDefault();
+    if (!activeQualityAlertId) return;
+    const reviewAt = new Date($('qualityReviewAt').value);
+    const objective = $('qualityObjective').value.trim();
+    if (!objective) return showToast('Describe el compromiso de mejora.', true);
+    if (Number.isNaN(reviewAt.getTime()) || reviewAt.getTime() <= Date.now()) return showToast('La fecha de revisión debe ser futura.', true);
+    try {
+      const response = await request('/api/quality-alerts/' + encodeURIComponent(activeQualityAlertId) + '/commitment', {
+        method: 'POST',
+        body: JSON.stringify({ reviewAt: reviewAt.toISOString(), objective })
+      });
+      followups.unshift(response.followup);
+      qualityAlerts = qualityAlerts.map((alert) => alert.id === activeQualityAlertId ? response.alert : alert);
+      $('qualityCommitmentDialog').close();
+      activeQualityAlertId = '';
+      renderAll();
+      renderQualityAlerts();
+      const outstanding = qualityAlerts.filter((alert) => ['pending', 'unassigned'].includes(alert.status)).length;
+      $('qualityBadge').textContent = outstanding > 99 ? '99+' : String(outstanding);
+      $('qualityBadge').classList.toggle('hidden', outstanding === 0);
+      showToast('Alerta atendida y compromiso registrado.');
+    } catch (error) {
+      showToast(error.message || 'No se pudo crear el compromiso.', true);
+    }
+  }
+
   function bindEvents() {
     $('supervisorButtons').addEventListener('click', (event) => {
       const button = event.target.closest('[data-supervisor]');
-      if (button) enterApp(button.dataset.supervisor);
+      if (!button) return;
+      if (isDemo) enterApp(button.dataset.supervisor);
+      else signInSupervisor(button.dataset.supervisor);
     });
-    $('switchUserBtn').addEventListener('click', () => {
+    $('loginPassword').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        $('supervisorButtons').querySelector('[data-supervisor]')?.click();
+      }
+    });
+    $('switchUserBtn').addEventListener('click', async () => {
+      if (!isDemo) {
+        try { await request('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
+      }
+      if (qualityPollTimer) { clearInterval(qualityPollTimer); qualityPollTimer = null; }
       currentSupervisor = '';
+      qualityAlerts = [];
       $('appShell').classList.add('hidden');
       $('loginScreen').classList.remove('hidden');
     });
@@ -526,6 +663,14 @@
     $('supervisorMonth').addEventListener('change', renderSupervisorDashboard);
     $('refreshSupervisorStats').addEventListener('click', renderSupervisorDashboard);
     $('refreshDotaBtn').addEventListener('click', () => refreshDotaRoster(false));
+    $('refreshQualityAlerts').addEventListener('click', () => refreshQualityAlerts(false));
+    $('qualityAlertList').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-quality-commit]');
+      if (button) openQualityCommitment(button.dataset.qualityCommit);
+    });
+    $('qualityCommitmentForm').addEventListener('submit', submitQualityCommitment);
+    $('closeQualityDialogBtn').addEventListener('click', () => $('qualityCommitmentDialog').close());
+    $('cancelQualityCommitmentBtn').addEventListener('click', () => $('qualityCommitmentDialog').close());
     $('exportBtn').addEventListener('click', exportReport);
     $('pendingOverdue').addEventListener('click', (event) => {
       const button = event.target.closest('[data-review]');
@@ -594,22 +739,41 @@
     $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     updateConnectionState();
     bindEvents();
+    if (isDemo) {
+      try {
+        await loadData();
+        updateConnectionState();
+        updateDotaSyncStatus(lastDotaSyncAt);
+        startDotaAutoRefresh();
+        $('supervisorSelect').value = SUPERVISORS[0];
+        renderAgentOptions();
+        renderReportAgentOptions();
+        renderAll();
+        $('appShell').classList.add('hidden');
+        $('loginScreen').classList.remove('hidden');
+      } catch (e) {
+        $('agentInfo').textContent = 'No se pudo cargar la dotación. Revisa la conexión del servicio.';
+        showToast('No se pudieron cargar los datos: ' + (e.message || 'error de conexión'), true);
+      }
+      return;
+    }
+
+    $('appShell').classList.add('hidden');
+    $('loginScreen').classList.remove('hidden');
+    $('modeBanner').classList.add('hidden');
     try {
-      await loadData();
-      updateConnectionState();
-      updateDotaSyncStatus(lastDotaSyncAt);
-      startDotaAutoRefresh();
-      // Prepare the app behind the login selector; no supervisor is chosen yet.
-      advisors = advisors;
-      $('supervisorSelect').value = SUPERVISORS[0];
-      renderAgentOptions();
-      renderReportAgentOptions();
-      renderAll();
-      $('appShell').classList.add('hidden');
-      $('loginScreen').classList.remove('hidden');
-    } catch (e) {
-      $('agentInfo').textContent = 'No se pudo cargar la dotación. Revisa la conexión del servicio.';
-      showToast('No se pudieron cargar los datos: ' + (e.message || 'error de conexión'), true);
+      const session = await request('/api/auth/session');
+      if (session && session.supervisor) {
+        await loadData();
+        updateConnectionState();
+        updateDotaSyncStatus(lastDotaSyncAt);
+        startDotaAutoRefresh();
+        enterApp(session.supervisor);
+        await refreshQualityAlerts(true);
+        startQualityPolling();
+      }
+    } catch {
+      $('loginMessage').textContent = 'Ingresa tu contraseña para continuar.';
     }
   }
 
