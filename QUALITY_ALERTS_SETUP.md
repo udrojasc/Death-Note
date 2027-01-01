@@ -17,10 +17,10 @@ Configura en el proyecto de Vercel, para Production y Preview según corresponda
 
 El proyecto también necesita un almacén Vercel Blob con acceso privado configurado. Las alertas, el cursor y los compromisos se guardan en Blob privado; no se publican los DNI a través de la API de dotación.
 
-Puedes generar secretos desde un terminal local:
+Puedes generar cada secreto desde un terminal con Node.js (ejecuta el comando dos veces para obtener valores distintos):
 
 ```bash
-openssl rand -hex 32
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
 Ejecuta el generador de contraseñas en un entorno Node.js local:
