@@ -85,11 +85,17 @@
 
   async function loadData() {
     if (isDemo) {
-      const roster = await request('/api/dota');
-      advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
-      if (!advisors.length) throw new Error('La DOTA pública no devolvió asesores.');
-      lastDotaSyncAt = roster.sync && roster.sync.syncedAt ? roster.sync.syncedAt : new Date().toISOString();
-      isDotaConnected = true;
+      try {
+        const roster = await request('/api/dota');
+        advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
+        if (!advisors.length) throw new Error('La DOTA pública no devolvió asesores.');
+        lastDotaSyncAt = roster.sync && roster.sync.syncedAt ? roster.sync.syncedAt : new Date().toISOString();
+        isDotaConnected = true;
+      } catch (error) {
+        advisors = DEMO_ADVISORS.slice();
+        isDotaConnected = false;
+        updateDotaSyncStatus('', error.message || 'No se pudo leer la DOTA pública.');
+      }
       followups = readLocal();
     } else {
       const roster = await request('/api/advisors');
