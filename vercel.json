@@ -5,5 +5,12 @@
       "source": "/api/:path*",
       "destination": "/api/index?path=:path*"
     }
-  ]
+  ],
+  "schedules": {
+    "quality-audits": {
+      "path": "/api/quality-monitor",
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
+    }
+  }
 }
