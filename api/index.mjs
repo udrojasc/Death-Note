@@ -39,6 +39,7 @@ export default {
         const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
         return json({ advisors: advisors.map(({ id, usuario, nombre, estado, supervisor, nuevaBase, base }) => ({ id, usuario, nombre, estado, supervisor, nuevaBase, base })), sync: getAdvisorsSyncInfo() });
       }
+      if (request.method === "GET" && parts.length === 1 && parts[0] === "health") return callAppsScript("health");
       if (request.method === "GET" && parts.length === 1 && parts[0] === "followups") return callAppsScript("followups");
       if (request.method === "POST" && parts.length === 1 && parts[0] === "followups") {
         const body = await request.json();
