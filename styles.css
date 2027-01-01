@@ -103,3 +103,20 @@ body.theme-frank .analytics-icon,body.theme-josue .analytics-icon,body.theme-yud
 .matrix-volume strong{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
 .matrix-volume small{font-size:10px;font-weight:600;color:#778399;font-variant-numeric:tabular-nums}
 .matrix-grand-total .matrix-volume small{color:#526078}
+
+
+/* DOTA synchronization controls */
+.sync-status {
+  color: var(--muted, #7b8495);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sync-status.sync-error {
+  color: #c45b5b;
+}
+.sync-button {
+  white-space: nowrap;
+  padding: 9px 12px;
+  font-size: 12px;
+}
