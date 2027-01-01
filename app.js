@@ -22,6 +22,7 @@
   let dotaSyncInProgress = false;
   let lastDotaSyncAt = '';
   let isDotaConnected = false;
+  let lastDotaSyncError = '';
   const DOTA_REFRESH_INTERVAL_MS = Math.max(60_000, Number(config.dotaRefreshIntervalMs) || 300_000);
 
   const $ = (id) => document.getElementById(id);
@@ -94,7 +95,7 @@
       } catch (error) {
         advisors = DEMO_ADVISORS.slice();
         isDotaConnected = false;
-        updateDotaSyncStatus('', error.message || 'No se pudo leer la DOTA pública.');
+        lastDotaSyncError = error.message || 'No se pudo leer la DOTA pública.';
       }
       followups = readLocal();
     } else {
@@ -121,7 +122,7 @@
     $('modeBanner').classList.toggle('hidden', !isDemo);
     if ($('refreshDotaBtn')) $('refreshDotaBtn').classList.remove('hidden');
     if ($('dotaSyncStatus')) $('dotaSyncStatus').classList.remove('hidden');
-    updateDotaSyncStatus(lastDotaSyncAt);
+    updateDotaSyncStatus(lastDotaSyncAt, lastDotaSyncError);
   }
 
   function updateDotaSyncStatus(timestamp, error) {
@@ -169,10 +170,12 @@
       renderReportAgentOptions();
       lastDotaSyncAt = payload.sync && payload.sync.syncedAt ? payload.sync.syncedAt : new Date().toISOString();
       isDotaConnected = true;
+      lastDotaSyncError = '';
       updateConnectionState();
       if (!silent) showToast('DOTA actualizada correctamente.');
     } catch (error) {
       isDotaConnected = false;
+      lastDotaSyncError = error.message || 'Error de conexión';
       updateConnectionState();
       updateDotaSyncStatus('', error.message || 'Error de conexión');
       if (!silent) showToast(error.message || 'No se pudo actualizar la DOTA.', true);
