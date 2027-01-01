@@ -578,7 +578,7 @@
         alert.status === 'committed' ? 'Compromiso generado' :
         alert.status === 'closed' ? 'Seguimiento cerrado' : 'Requiere asignación';
       const statusClass = alert.status === 'committed' ? 'committed' : alert.status === 'closed' ? 'closed' : alert.status === 'unassigned' ? 'unassigned' : '';
-      const canCommit = ['pending', 'unassigned'].includes(alert.status) && alert.advisorId && isActive({ estado: alert.advisorStatus });
+      const canCommit = alert.status === 'pending' || (alert.status === 'unassigned' && currentSupervisor === 'Ulises Rojas');
       const callLabel = alert.callDate ? dateOnly(alert.callDate) : 'Fecha no disponible';
       const category = alert.errorCategory || 'Sin categoría informada';
       const detail = alert.errorDetail || 'Sin detalle informado';
