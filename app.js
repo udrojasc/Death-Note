@@ -291,8 +291,20 @@
 
   function renderReportAgentOptions() {
     const current = $('reportAgent').value;
-    // Keep former advisers available for historical reports, even when they are no longer active.
-    const list = advisors.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    // Include former advisers from DOTA and audit-only records that could not be reconciled.
+    const reportAdvisors = new Map(advisors.map((advisor) => [String(advisor.id), advisor]));
+    followups.forEach((item) => {
+      const id = String(item.advisorId || '');
+      if (id && !reportAdvisors.has(id)) {
+        reportAdvisors.set(id, {
+          id,
+          usuario: '',
+          nombre: item.advisorName || 'Asesor de auditoría',
+          supervisor: item.advisorSupervisor || item.supervisor || '',
+        });
+      }
+    });
+    const list = Array.from(reportAdvisors.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     $('reportAgent').innerHTML = '<option value="">Selecciona un asesor</option>' + list.map((a) =>
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + ' · ' + esc(a.supervisor || 'Sin supervisor') + '</option>'
     ).join('');
