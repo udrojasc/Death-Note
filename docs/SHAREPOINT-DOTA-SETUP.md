@@ -1,14 +1,14 @@
 # Conexión automática de DOTA
 
-## Fuente pública
+## Acceso observado
 
-El libro **DOTACION PREVENTIVA POSTPAGO** se consulta mediante el enlace público de SharePoint, sin iniciar sesión y sin credenciales de Microsoft.
+El libro **DOTACION PREVENTIVA POSTPAGO** se abre en Excel para la web sin iniciar sesión mediante el enlace compartido. Sin embargo, el enlace actual es un enlace de visualización/Excel Web App, no un enlace de descarga anónima del archivo original.
 
-La descarga directa se realiza añadiendo `download=1` al enlace compartido. Se comprobó que SharePoint entrega un archivo Excel descargable de forma anónima.
+La ruta de descarga probada desde el servidor con `download=1` devuelve HTTP 403. Por tanto, poder visualizar la hoja públicamente no significa que un proceso externo pueda descargar el XLSX.
 
-## Datos que se leen
+## Datos previstos
 
-El servidor descarga el libro y lee la pestaña `DOTA`. Solo devuelve:
+Cuando exista una URL de descarga anónima válida, el servidor leerá la pestaña `DOTA` y devolverá únicamente:
 
 - `USUARIO`
 - `Apellidos y Nombres`
@@ -16,23 +16,24 @@ El servidor descarga el libro y lee la pestaña `DOTA`. Solo devuelve:
 - `Supervisor`
 - `Nueva Base`
 
-No devuelve ni utiliza las columnas `Boleta` ni `Base`. La columna de base del aplicativo corresponde a `Nueva Base`.
+No devolverá ni utilizará las columnas `Boleta` ni `Base`. La columna de base del aplicativo corresponde a `Nueva Base`.
 
-## Actualización
+## Código preparado
 
-- Al abrir el aplicativo se descarga la versión actual del libro.
-- Mientras el panel permanece abierto, vuelve a consultar DOTA cada cinco minutos.
-- Al regresar a la pestaña después de un periodo inactivo, comprueba si corresponde sincronizar.
-- El botón **Actualizar DOTA** fuerza una consulta inmediata.
-- El servidor conserva una caché corta de 90 segundos para evitar descargas simultáneas innecesarias.
+- `GET /api/dota` es un endpoint de solo lectura para el padrón.
+- El navegador consulta al entrar, cada cinco minutos y al volver a una pestaña inactiva.
+- El botón **Actualizar DOTA** fuerza una consulta.
+- El servidor valida que la respuesta sea un XLSX antes de leerlo.
+- Si la descarga pública falla, el panel conserva el modo de demostración para no quedar bloqueado.
 
-## Arquitectura y límites actuales
+## Bloqueo pendiente
 
-- `GET /api/dota` expone únicamente los campos de dotación que ya son visibles mediante el enlace público.
-- Los endpoints de compromisos siguen protegidos por la compuerta de API existente.
-- El modo de demostración continúa activo para los compromisos: se guardan localmente en el navegador y no se comparten entre supervisores.
-- No se habilitó la API de compromisos ni se añadió autenticación ficticia. Antes de pasar los compromisos a almacenamiento compartido, hay que implementar autenticación real de supervisores y autorización por rol.
+Los registros actuales de Vercel confirman que la descarga del enlace compartido recibe HTTP 403. El enlace permite abrir la hoja en el navegador, pero no permite que Vercel descargue el archivo original de forma anónima.
 
-## Diagnóstico
+Para completar la sincronización automática hace falta que el propietario comparta una **URL de descarga directa anónima** (con permiso para descargar el archivo original), no solo un enlace que permita visualizarlo en Excel Web App. No hace falta que el usuario de Death Note tenga acceso a la cuenta propietaria ni que se cree una aplicación de Microsoft si el propietario puede generar ese enlace de descarga directa.
 
-Si falla la sincronización, revisar que el enlace público siga vigente y permita descargar el archivo de forma anónima. El servidor valida que la respuesta sea un XLSX (firma ZIP) y que exista la hoja `DOTA` con las columnas requeridas.
+La otra vía técnica es Microsoft Graph con una identidad autorizada, pero no se considera disponible en este proyecto.
+
+## Estado de los compromisos
+
+El modo de demostración continúa activo para los compromisos: se guardan localmente en el navegador y no se comparten entre supervisores. No se habilitó la API de compromisos ni se añadió autenticación ficticia. Antes de pasar los compromisos a almacenamiento compartido, hay que implementar autenticación real de supervisores y autorización por rol.
