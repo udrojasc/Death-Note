@@ -45,7 +45,7 @@ En Configuración del proyecto, activa la visualización del manifiesto `appsscr
 - `https://www.googleapis.com/auth/script.external_request`
 - `https://www.googleapis.com/auth/script.scriptapp`
 
-Runtime: V8. Zona horaria: America/Lima.
+Tienes un ejemplo en [appsscript.json.example](appsscript.json.example). Combina esos ámbitos con los que ya utilice PLANTILLAS; no reemplaces a ciegas el manifiesto existente. Runtime: V8. Zona horaria: America/Lima.
 
 La función de descarga convierte temporalmente el XLSX de SharePoint a Google Sheets usando Drive API y luego elimina el archivo temporal.
 
