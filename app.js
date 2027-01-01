@@ -221,50 +221,70 @@
     const month = $('supervisorMonth').value || monthNow();
     const dayRows = followups.filter((f) => dateKey(f.createdAt) === day);
     const monthRows = followups.filter((f) => monthKey(f.createdAt) === month);
-    const supervisors = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
+    const supervisors = ['Frank Carrion', 'Josue Antuares', 'Yudy Cordova', 'Ulises Rojas'];
+    const categories = ['Retención', 'Contacto efectivo', 'Adherencia', 'Ventas', 'APEX', 'Penalidades', 'Faltas y Tardanzas', 'Calidad', 'TNPS'];
+    const colors = ['#6f5bd3','#27865d','#397bd0','#c49a27','#cf7048','#8a6b9e','#bd5963','#5b8790','#7c8798'];
     const getOwner = (f) => f.createdBy || f.supervisor || 'Sin asignar';
     const stats = supervisors.map((name) => {
-      const daily = dayRows.filter((f) => getOwner(f) === name);
       const rows = monthRows.filter((f) => getOwner(f) === name);
       const closed = rows.filter((f) => f.result && f.reviewedAt);
       const onTime = closed.filter((f) => dateKey(f.reviewedAt) === dateKey(f.reviewAt)).length;
       const late = closed.length - onTime;
       const overdueOpen = followups.filter((f) => getOwner(f) === name && !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
-      const byDay = {};
-      rows.forEach((f) => { const key = dateOnly(f.createdAt); byDay[key] = (byDay[key] || 0) + 1; });
-      const activeDays = Object.keys(byDay).length;
-      const peak = Math.max(0, ...Object.values(byDay));
-      return { name, daily: daily.length, total: rows.length, activeDays, average: activeDays ? rows.length / activeDays : 0, peak, closed: closed.length, onTime, late, overdueOpen, rate: closed.length ? onTime / closed.length * 100 : null };
+      const categoryCounts = categories.map((category) => rows.filter((f) => normalizeText(f.category) === normalizeText(category)).length);
+      const daily = dayRows.filter((f) => getOwner(f) === name).length;
+      return { name, rows, total: rows.length, daily, closed: closed.length, onTime, late, overdueOpen, rate: closed.length ? onTime / closed.length * 100 : null, categoryCounts };
     });
     const total = monthRows.length;
     const closedAll = monthRows.filter((f) => f.result && f.reviewedAt);
     const onTimeAll = closedAll.filter((f) => dateKey(f.reviewedAt) === dateKey(f.reviewAt)).length;
     const overdueAll = followups.filter((f) => !f.result && new Date(f.reviewAt).getTime() < Date.now()).length;
-    const peakDay = Math.max(0, ...stats.map((s) => s.daily));
-    $('analyticsMonthLabel').textContent = month;
-    $('supervisorRankingPeriod').textContent = month;
-    $('dailyChartSubtitle').textContent = 'Registrados el ' + day;
     const punctuality = closedAll.length ? Math.round(onTimeAll / closedAll.length * 100) : null;
+    $('supervisorRankingPeriod').textContent = month;
+    $('dailyChartSubtitle').textContent = 'Registros del ' + day;
     const kpis = [
-      ['Compromisos del mes', total, 'Registros creados en el periodo', 'blue'],
-      ['Cierre en fecha', punctuality === null ? '—' : punctuality + '%', closedAll.length + ' cierres evaluables · mismo día de revisión', 'green'],
-      ['Vencidos sin cerrar', overdueAll, 'Pendientes fuera de plazo al día de hoy', 'red']
+      ['Compromisos del mes', total, 'Todos los indicadores', 'blue'],
+      ['Puntualidad de cierre', punctuality === null ? '—' : punctuality + '%', closedAll.length + ' compromisos cerrados', 'green'],
+      ['Vencidos abiertos', overdueAll, 'Pendientes fuera de fecha', 'red']
     ];
     $('supervisorKpis').innerHTML = kpis.map((k) => '<article class="supervisor-kpi '+k[3]+'"><span>'+k[0]+'</span><strong>'+k[1]+'</strong><small>'+k[2]+'</small></article>').join('');
-    const barList = (items, valueKey, max) => items.map((s) => {
-      const value = s[valueKey];
-      const pct = max ? value / max * 100 : 0;
-      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><span>'+value+'</span></div><div class="supervisor-bar-track"><i style="width:'+pct+'%"></i></div></div>';
+
+    const barList = (items, key, max) => items.map((s) => {
+      const value = s[key], pct = max ? value / max * 100 : 0;
+      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><b>'+value+'</b></div><div class="supervisor-bar-track"><i style="width:'+pct+'%"></i></div></div>';
     }).join('');
-    const dailySorted = [...stats].sort((a,b)=>b.daily-a.daily);
-    $('dailySupervisorChart').innerHTML = dailySorted.length ? barList(dailySorted,'daily',Math.max(1,...dailySorted.map(s=>s.daily))) : '<div class="empty-state">Sin registros para este día.</div>';
-    const monthlySorted = [...stats].sort((a,b)=>(b.rate ?? -1)-(a.rate ?? -1));
-    $('monthlySupervisorChart').innerHTML = monthlySorted.map((s) => {
+    const dailySorted = [...stats].sort((x,y)=>y.daily-x.daily);
+    $('dailySupervisorChart').innerHTML = barList(dailySorted,'daily',Math.max(1,...dailySorted.map(s=>s.daily))) || '<div class="empty-state">Sin compromisos registrados en esta fecha.</div>';
+
+    const punctualitySorted = [...stats].sort((x,y)=>(y.rate ?? -1)-(x.rate ?? -1));
+    $('monthlySupervisorChart').innerHTML = punctualitySorted.map((s) => {
       const rate = s.rate === null ? null : Math.round(s.rate);
-      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><span>'+(rate === null ? 'Sin cierres' : rate+'%')+'</span></div><div class="supervisor-bar-track compliance-track"><i style="width:'+(rate === null ? 0 : rate)+'%"></i></div><small class="bar-detail">'+s.onTime+' a tiempo · '+s.late+' tarde · '+s.overdueOpen+' vencidos abiertos</small></div>';
+      return '<div class="supervisor-bar-row"><div class="supervisor-bar-meta"><strong>'+esc(s.name)+'</strong><b>'+(rate === null ? '—' : rate+'%')+'</b></div><div class="supervisor-bar-track compliance-track"><i style="width:'+(rate === null ? 0 : rate)+'%"></i></div><small class="bar-detail">'+s.onTime+' en fecha · '+s.late+' fuera de fecha</small></div>';
     }).join('');
-    const sorted = [...stats].sort((a,b)=>b.total-a.total || (a.rate ?? 101)-(b.rate ?? 101));
-    $('supervisorRankingBody').innerHTML = sorted.map((s) => '<tr><td><strong>'+esc(s.name)+'</strong></td><td>'+s.total+'</td><td>'+s.average.toFixed(1)+'</td><td>'+s.peak+'</td><td class="metric-good">'+s.onTime+'</td><td class="metric-late">'+s.late+'</td><td class="metric-overdue">'+s.overdueOpen+'</td><td>'+(s.rate === null ? '—' : Math.round(s.rate)+'%')+'</td></tr>').join('');
+
+    // Matrix: each observable is a row; columns are supervisor-specific counts.
+    const totalsByCategory = categories.map((category, idx) => stats.reduce((sum, s) => sum + s.categoryCounts[idx], 0));
+    $('supervisorRankingBody').innerHTML = categories.map((category, idx) => {
+      const values = stats.map((s) => s.categoryCounts[idx]);
+      const rowTotal = totalsByCategory[idx];
+      return '<tr><td><span class="category-name"><i style="background:'+colors[idx]+'"></i>'+esc(category)+'</span></td>'+values.map((v) => '<td class="matrix-number">'+v+'</td>').join('')+'<td class="matrix-total">'+rowTotal+'</td></tr>';
+    }).join('') + '<tr class="matrix-grand-total"><td>Total compromisos</td>'+stats.map((s) => '<td>'+s.total+'</td>').join('')+'<td>'+total+'</td></tr>';
+
+    // A second category chart gives an immediate visual of the monthly mix per supervisor.
+    const matrix = document.querySelector('.category-matrix-panel');
+    let chart = document.getElementById('monthlyCategoryChart');
+    if (!chart) {
+      const wrap = document.createElement('div');
+      wrap.className = 'panel category-chart-panel';
+      wrap.innerHTML = '<div class="matrix-heading"><div><span class="list-kicker">COMPOSICIÓN MENSUAL</span><h4>Indicadores por supervisor</h4><p>Proporción de cada tipo de compromiso en el mes.</p></div></div><div id="monthlyCategoryChart" class="category-stack-chart"></div><div id="categoryLegend" class="category-legend"></div>';
+      matrix.parentNode.insertBefore(wrap, matrix);
+      chart = document.getElementById('monthlyCategoryChart');
+    }
+    chart.innerHTML = stats.map((s) => {
+      const segments = s.categoryCounts.map((v, idx) => v ? '<i title="'+esc(categories[idx])+': '+v+'" style="width:'+(s.total ? v/s.total*100 : 0)+'%;background:'+colors[idx]+'"></i>' : '').join('');
+      return '<div class="stack-row"><div class="stack-label"><strong>'+esc(s.name)+'</strong><b>'+s.total+'</b></div><div class="stack-track">'+(segments || '<i class="stack-empty"></i>')+'</div></div>';
+    }).join('');
+    document.getElementById('categoryLegend').innerHTML = categories.map((c,idx) => '<span><i style="background:'+colors[idx]+'"></i>'+esc(c)+'</span>').join('');
   }
 
   function renderAll() {
