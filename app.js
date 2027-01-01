@@ -268,14 +268,12 @@
       const percentage = denominator ? (count / denominator * 100) : 0;
       return '<td class="'+className+'"><span class="matrix-volume"><strong>'+count+'</strong><small>'+percentage.toFixed(1).replace('.', ',')+'%</small></span></td>';
     };
-    $('supervisorRankingBody').innerHTML = categories.map((category, idx) => {
-      const values = stats.map((s) => s.categoryCounts[idx]);
-      const rowTotal = totalsByCategory[idx];
-      return '<tr><td><span class="category-name"><i style="background:'+colors[idx]+'"></i>'+esc(category)+'</span></td>'+
-        values.map((v, supervisorIndex) => volumeCell(v, stats[supervisorIndex].total, 'matrix-number')).join('')+
-        volumeCell(rowTotal, total, 'matrix-total')+'</tr>';
-    }).join('') + '<tr class="matrix-grand-total"><td>Total compromisos</td>'+
-      stats.map((s) => volumeCell(s.total, s.total, '')).join('')+volumeCell(total, total, '')+'</tr>';
+    $('supervisorRankingBody').innerHTML = stats.map((s) => {
+      return '<tr><td><strong>'+esc(s.name)+'</strong></td>'+
+        s.categoryCounts.map((v, idx) => volumeCell(v, s.total, 'matrix-number')).join('')+
+        volumeCell(s.total, s.total, 'matrix-total')+'</tr>';
+    }).join('') + '<tr class="matrix-grand-total"><td>Total general</td>'+
+      totalsByCategory.map((v) => volumeCell(v, total, '')).join('')+volumeCell(total, total, '')+'</tr>';
 
     // A second category chart gives an immediate visual of the monthly mix per supervisor.
     const matrix = document.querySelector('.category-matrix-panel');
