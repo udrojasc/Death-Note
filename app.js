@@ -4,6 +4,7 @@
   const SUPERVISORS = ['Frank Carrion', 'Yudy Cordova', 'Josue Antuares', 'Ulises Rojas'];
   const config = window.APP_CONFIG || { apiBaseUrl: '', demoMode: true };
   const isDemo = config.demoMode === true;
+  const isSharedSheets = config.sharedSheetsMode === true;
   const storageKey = 'preventiva-followups-v1';
   // Fictional records are used only to preview the interface.
   const DEMO_ADVISORS = [
@@ -207,8 +208,22 @@
     document.querySelector('.login-password-field').classList.toggle('hidden', isDemo);
     $('loginMessage').textContent = isDemo
       ? 'Vista de demostración. Los registros de esta vista no se comparten.'
-      : 'Selecciona tu usuario e ingresa tu contraseña para entrar.';
-    $('loginFoot').textContent = isDemo ? 'Vista de demostración' : 'Acceso individual · Sesión protegida';
+      : isSharedSheets ? 'Selecciona tu supervisor para acceder al espacio compartido.' : 'Selecciona tu usuario e ingresa tu contraseña para entrar.';
+    $('loginFoot').textContent = isDemo ? 'Vista de demostración' : isSharedSheets ? 'Datos compartidos en Google Sheets' : 'Acceso individual · Sesión protegida';
+    document.querySelector('.login-password-field').classList.toggle('hidden', isDemo || isSharedSheets);
+  }
+
+  async function signInSharedSupervisor(name) {
+    $('loginMessage').textContent = 'Conectando con los datos compartidos...';
+    try {
+      await loadData();
+      updateConnectionState();
+      updateDotaSyncStatus(lastDotaSyncAt);
+      startDotaAutoRefresh();
+      enterApp(name);
+      await refreshQualityAlerts(true);
+      startQualityPolling();
+    } catch (error) { $('loginMessage').textContent = error.message || 'No se pudo conectar con Google Sheets.'; }
   }
 
   async function signInSupervisor(name) {
@@ -563,7 +578,7 @@
   }
 
   async function refreshQualityAlerts(silent) {
-    if (isDemo || !currentSupervisor) return;
+    if ((isDemo && !isSharedSheets) || !currentSupervisor) return;
     try {
       const previousIds = new Set(qualityAlerts.map((alert) => alert.id));
       const payload = await request('/api/quality-alerts');
@@ -604,7 +619,7 @@
   }
 
   function startQualityPolling() {
-    if (isDemo || qualityPollTimer) return;
+    if ((isDemo && !isSharedSheets) || qualityPollTimer) return;
     qualityPollTimer = window.setInterval(() => refreshQualityAlerts(true), 60_000);
   }
 
@@ -629,7 +644,7 @@
     try {
       const response = await request('/api/quality-alerts/' + encodeURIComponent(activeQualityAlertId) + '/commitment', {
         method: 'POST',
-        body: JSON.stringify({ reviewAt: reviewAt.toISOString(), objective })
+        body: JSON.stringify({ reviewAt: reviewAt.toISOString(), objective, supervisor: currentSupervisor })
       });
       followups.unshift(response.followup);
       qualityAlerts = qualityAlerts.map((alert) => alert.id === activeQualityAlertId ? response.alert : alert);
@@ -651,10 +666,11 @@
       const button = event.target.closest('[data-supervisor]');
       if (!button) return;
       if (isDemo) enterApp(button.dataset.supervisor);
+      else if (isSharedSheets) signInSharedSupervisor(button.dataset.supervisor);
       else signInSupervisor(button.dataset.supervisor);
     });
     $('switchUserBtn').addEventListener('click', async () => {
-      if (!isDemo) {
+      if (!isDemo && !isSharedSheets) {
         try { await request('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
       }
       if (qualityPollTimer) { clearInterval(qualityPollTimer); qualityPollTimer = null; }
@@ -751,6 +767,14 @@
     $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     updateConnectionState();
     bindEvents();
+    if (isSharedSheets) {
+      $('appShell').classList.add('hidden');
+      $('loginScreen').classList.remove('hidden');
+      $('modeBanner').classList.add('hidden');
+      $('loginMessage').textContent = 'Selecciona tu supervisor para conectarte al espacio compartido.';
+      return;
+    }
+
     if (isDemo) {
       try {
         await loadData();
