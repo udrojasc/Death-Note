@@ -204,6 +204,11 @@
     $('supervisorButtons').innerHTML = SUPERVISORS.map((name) =>
       '<button class="supervisor-choice" type="button" data-supervisor="' + esc(name) + '">' + esc(name) + '<small>' + (isDemo ? 'Vista de prueba →' : 'Ingresar →') + '</small></button>'
     ).join('');
+    document.querySelector('.login-password-field').classList.toggle('hidden', isDemo);
+    $('loginMessage').textContent = isDemo
+      ? 'Vista de demostración. Los registros de esta vista no se comparten.'
+      : 'Selecciona tu usuario e ingresa tu contraseña para entrar.';
+    $('loginFoot').textContent = isDemo ? 'Vista de demostración' : 'Acceso individual · Sesión protegida';
   }
 
   async function signInSupervisor(name) {
@@ -636,17 +641,12 @@
       if (isDemo) enterApp(button.dataset.supervisor);
       else signInSupervisor(button.dataset.supervisor);
     });
-    $('loginPassword').addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        $('supervisorButtons').querySelector('[data-supervisor]')?.click();
-      }
-    });
     $('switchUserBtn').addEventListener('click', async () => {
       if (!isDemo) {
         try { await request('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
       }
       if (qualityPollTimer) { clearInterval(qualityPollTimer); qualityPollTimer = null; }
+      if (dotaSyncTimer) { clearInterval(dotaSyncTimer); dotaSyncTimer = null; }
       currentSupervisor = '';
       qualityAlerts = [];
       $('appShell').classList.add('hidden');
