@@ -39,11 +39,11 @@ No despliegues el modo real antes de este paso. El modo demo mantiene los compro
 
 ## Monitor programado
 
-`vercel.json` configura el schedule `quality-audits` cada 15 minutos. La función privada `/api/quality-monitor` exige `Authorization: Bearer CRON_SECRET`; Vercel envía este encabezado a los trabajos programados cuando `CRON_SECRET` está configurado.
+`vercel.json` configura el schedule `quality-audits` cada 15 minutos. La ruta `/api/quality-monitor` exige `Authorization: Bearer CRON_SECRET`; Vercel envía este encabezado a los trabajos programados cuando `CRON_SECRET` está configurado. La configuración usa la sintaxis beta de Vercel Schedules (`schedules` con clave nombrada y `requestMethod: GET`). En el plan Hobby, el inicio de cada ejecución puede moverse dentro de una ventana de variación de hasta 15 minutos; en Pro/Enterprise la ventana por defecto es de un minuto.
 
 La primera ejecución solo establece la línea base con el ID de la fila superior: no convierte el histórico completo en alertas. Las siguientes ejecuciones comparan el ID más reciente con el último ID visto. Si ese cursor no aparece dentro de las primeras filas configuradas, la ejecución se detiene sin mover el cursor para evitar saltarse muestreos.
 
-El monitor descarga el XLSX público usando `download=1` y solo lee las primeras filas de `DATA PREVENTIVA POST`. Requiere que la descarga anónima del enlace esté permitida por SharePoint. Si SharePoint entrega una página HTML en vez del XLSX, la ejecución queda registrada como error y no marca auditorías como procesadas.
+El monitor descarga el XLSX público usando `download=1` y solo procesa las primeras filas de `DATA PREVENTIVA POST`. El acceso público al libro y la hoja han sido verificados en Excel Online, pero la descarga binaria directa desde el runtime de Vercel aún debe probarse después de configurar la URL; la herramienta de extracción de esta sesión no pudo procesar el archivo completo por su tamaño. Requiere que la descarga anónima esté permitida por SharePoint. Si SharePoint entrega una página HTML en vez del XLSX, la ejecución falla sin avanzar el cursor ni marcar auditorías como procesadas.
 
 ## Campos utilizados
 
@@ -66,3 +66,8 @@ Cada alerta se asigna según el supervisor vigente de DOTA. El supervisor crea u
 Las alertas no asignables se muestran a Ulises Rojas para resolución. Las alertas de asesores que ya no estén Activo/OJT permanecen en la bandeja, pero no permiten generar un compromiso hasta resolver el caso.
 
 La bandeja y su contador son avisos dentro de la aplicación, con actualización mientras está abierta. No se ha configurado correo ni Teams; para avisar cuando un supervisor no tiene la aplicación abierta hará falta definir el canal y sus credenciales.
+
+
+## Estado comprobado de Vercel (1 de enero de 2027)
+
+En el proyecto death-note-1qxd, la inspección no reveló valores secretos y confirmó que aún no están creadas las variables de entorno de esta integración ni existe un Blob Store conectado. Por tanto, la bandeja se puede probar en Preview en modo demostración, pero la persistencia compartida, el login real y el monitor programado no están activos. No promociones este cambio a producción hasta conectar Blob, configurar todas las variables requeridas, crear las credenciales individuales y comprobar la primera ejecución de baseline y la primera ejecución incremental.
