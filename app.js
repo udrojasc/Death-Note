@@ -236,9 +236,9 @@
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + (a.usuario ? ' · ' + esc(a.usuario) : '') + '</option>'
     ).join('');
     $('agentSelect').disabled = options.length === 0;
-    $('agentInfo').textContent = isDemo
-      ? 'Asesores ficticios para probar el flujo. No corresponden a la dotación real.'
-      : options.length + ' asesor(es) disponible(s) según la hoja DOTA.';
+    $('agentInfo').textContent = isDotaConnected
+      ? options.length + ' asesor(es) disponible(s) desde Google Sheets.'
+      : 'No se pudo conectar la dotación real. Se muestran datos de demostración.';
     const bases = Array.from(new Set(active.map((a) => a.base).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
     const currentBase = $('baseSelect').value;
     $('baseSelect').innerHTML = '<option value="">Todas las bases</option>' + bases.map((b) => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
