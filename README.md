@@ -1,67 +1,23 @@
-# Control de Seguimiento — Preventiva
+# Death Note — Seguimiento Preventiva
 
-Aplicativo web para registrar, revisar y reportar compromisos de mejora de asesores.
+Aplicación web para registrar compromisos de supervisión, revisar resultados y atender alertas de auditoría de calidad.
 
-## Estado actual
+## Arquitectura
 
-La rama `feature/seguimiento-preventiva` contiene:
-- Selección de supervisor.
-- Registro de alertas y programación de la próxima revisión.
-- Bandejas de pendientes vencidos y próximos.
-- Evaluación Mejoró / No Mejoró con anotación y medida disciplinaria.
-- Reporte mensual por asesor y exportación XLSX.
-- API de Vercel preparada para leer DOTA desde SharePoint y persistir seguimientos en Vercel Blob privado.
+- **Interfaz:** aplicación estática desplegada en Vercel.
+- **Dotación:** lectura pública de la pestaña `DOTACION` del Google Sheet GESTIÓN BACK OFFICE - PREVENTIVA.
+- **Datos compartidos:** pestañas `SEGUIMIENTOS_DN` y `ALERTAS_CALIDAD` del mismo Google Sheet.
+- **API:** funciones Vercel que retransmiten las operaciones a Google Apps Script.
+- **Monitor:** activador de Apps Script cada cinco minutos. La primera ejecución establece una línea base y no importa registros históricos.
 
-**La aplicación sigue en modo demostración por defecto.** Usa asesores ficticios y guarda registros en el navegador. No lee aún el Excel real y no comparte registros entre supervisores ni dispositivos hasta configurar y proteger el despliegue.
+No se utiliza Vercel Blob, autenticación con contraseña ni almacenamiento local para los registros compartidos.
 
-## Despliegue en Vercel
+## Configuración
 
-1. Conectar el repositorio `udrojasc/Death-Note` a Vercel.
-2. Importar la rama `feature/seguimiento-preventiva` como preview deployment. No cambiar el sitio existente de GitHub Pages.
-3. Framework preset: Other. Root directory: `./`. No se necesita build command.
-4. Vercel detecta las funciones de `api/` y el Node.js runtime.
-5. Mantener `demoMode: true` para la primera vista previa.
+En Vercel, define la variable `GOOGLE_APPS_SCRIPT_URL` con la URL pública `/exec` de la implementación de Apps Script. Configúrala primero en Preview para esta rama.
 
-Vercel genera preview deployments al recibir cambios en ramas conectadas. Ver la documentación de Git integration: https://vercel.com/docs/git
+Consulta [apps-script/INSTALACION.md](apps-script/INSTALACION.md) para copiar los módulos, integrar las rutas sin afectar API_PLANTILLAS, autorizar permisos, crear la línea base y activar el monitor.
 
-## API y almacenamiento
+## Desarrollo
 
-- `GET /api/advisors`: descarga el libro Excel desde SharePoint, abre la hoja `DOTA` y devuelve asesores.
-- `GET /api/followups`: lee los seguimientos desde Vercel Blob privado.
-- `POST /api/followups`: valida y registra un seguimiento.
-- `PATCH /api/followups/{id}`: guarda el resultado y la medida de una revisión.
-
-La API utiliza `@vercel/blob` con acceso privado. Al conectar un Blob Store privado al proyecto, Vercel proporciona el identificador y los tokens OIDC administrados; no deben copiarse al código fuente. Requiere conectar el Blob Store al proyecto desde la pestaña Storage de Vercel.
-
-## Variables de entorno
-
-Configurar en Vercel:
-- `SHAREPOINT_DOTA_DOWNLOAD_URL`: URL HTTPS que descargue el XLSX. El backend añade `download=1`; si SharePoint devuelve HTML del visor, se requiere un vínculo de descarga directa.
-- `APP_ALLOWED_ORIGIN`: origen exacto del sitio, por ejemplo `https://nombre.vercel.app`.
-- `ENABLE_APP_API`: dejar `false` hasta proteger el sitio y las rutas API.
-
-`BLOB_STORE_ID` y `VERCEL_OIDC_TOKEN` son administrados por Vercel al conectar Blob Storage. Consulte: https://vercel.com/docs/vercel-blob/using-blob-sdk
-
-## Excel Online / SharePoint
-
-Libro: `DOTACION PREVENTIVA POSTPAGO.xlsx`  
-Hoja: `DOTA`
-
-- A: `USUARIO`
-- B: `Apellidos y Nombres`
-- C: `Estado`
-- D: `Supervisor`
-- J: `Nueva Base` — fuente oficial para el filtro.
-- K: `Base` — no se utiliza para el filtro.
-
-El backend localiza encabezados por nombre, no por una fila fija. Solo devuelve campos de identificación; no devuelve datos salariales.
-
-## Seguridad antes del uso real
-
-La selección de supervisor sin contraseña identifica al operador, pero no autentica su identidad. Los seguimientos pueden contener anotaciones laborales y medidas disciplinarias. No habilites `ENABLE_APP_API` con datos reales hasta proteger el sitio y sus funciones con una capa de acceso apropiada (por ejemplo, identidad corporativa aprobada). CORS no es autenticación. No guardes tokens ni credenciales de Microsoft en el frontend o en este repositorio.
-
-## Categorías y medidas
-
-Categorías: Retención, Contacto efectivo, Adherencia, Ventas, APEX, Penalidades, Faltas y Tardanzas, Calidad y TNPS.
-
-Medidas: Llamado de Atención, Suspensión y Baja.
+La rama de trabajo es `feature/seguimiento-preventiva`. Los cambios se prueban en Preview; no se promueven a producción ni se fusionan automáticamente.
