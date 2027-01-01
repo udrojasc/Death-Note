@@ -75,6 +75,7 @@ export default {
       }
 
       if (parts.length === 3 && parts[0] === "quality-alerts" && parts[2] === "commitment" && request.method === "POST") {
+        if (!/^[a-f0-9]{64}$/i.test(parts[1])) return json({ error: "Identificador de alerta no válido." }, 400);
         let body;
         try { body = await request.json(); }
         catch { return json({ error: "El cuerpo JSON no es válido." }, 400); }
