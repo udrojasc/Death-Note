@@ -581,7 +581,7 @@
     if ((isDemo && !isSharedSheets) || !currentSupervisor) return;
     try {
       const previousIds = new Set(qualityAlerts.map((alert) => alert.id));
-      const payload = await request('/api/quality-alerts');
+      const payload = await request('/api/quality-alerts?supervisor=' + encodeURIComponent(currentSupervisor));
       qualityAlerts = Array.isArray(payload.alerts) ? payload.alerts : [];
       renderQualityAlerts();
       const outstanding = qualityAlerts.filter((alert) => ['pending', 'unassigned'].includes(alert.status)).length;
