@@ -27,7 +27,7 @@ function cronAuthorized(request) {
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    const path = String(url.searchParams.get("path") || "").replace(/^\\/+|\\/+$/g, "");
+    const path = String(url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
     const parts = path.split("/").filter(Boolean);
 
     try {
