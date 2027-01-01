@@ -96,3 +96,10 @@ body.theme-frank .analytics-icon,body.theme-josue .analytics-icon,body.theme-yud
 .analytics-footnote{padding:2px 3px 10px;font-size:9px}
 @media(max-width:800px){.supervisor-dashboard-head{align-items:stretch;flex-direction:column}.supervisor-filters.compact-filters{flex-wrap:wrap}.compact-filters .field{flex:1;min-width:120px}.compact-filters .secondary-button{align-self:end}.stack-row{grid-template-columns:110px 1fr}}
 @media(max-width:540px){#view-supervisors .supervisor-kpis{grid-template-columns:1fr 1fr}.stack-row{grid-template-columns:1fr;gap:4px}.matrix-heading{align-items:flex-start}}
+
+
+/* Monthly matrix: count plus share of the supervisor's monthly commitments. */
+.matrix-volume{display:inline-flex;align-items:baseline;justify-content:center;gap:5px;white-space:nowrap}
+.matrix-volume strong{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.matrix-volume small{font-size:10px;font-weight:600;color:#778399;font-variant-numeric:tabular-nums}
+.matrix-grand-total .matrix-volume small{color:#526078}
