@@ -21,6 +21,7 @@
   let dotaSyncTimer = null;
   let dotaSyncInProgress = false;
   let lastDotaSyncAt = '';
+  let isDotaConnected = false;
   const DOTA_REFRESH_INTERVAL_MS = Math.max(60_000, Number(config.dotaRefreshIntervalMs) || 300_000);
 
   const $ = (id) => document.getElementById(id);
@@ -84,12 +85,17 @@
 
   async function loadData() {
     if (isDemo) {
-      advisors = DEMO_ADVISORS.slice();
+      const roster = await request('/api/dota');
+      advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
+      if (!advisors.length) throw new Error('La DOTA pública no devolvió asesores.');
+      lastDotaSyncAt = roster.sync && roster.sync.syncedAt ? roster.sync.syncedAt : new Date().toISOString();
+      isDotaConnected = true;
       followups = readLocal();
     } else {
       const roster = await request('/api/advisors');
       advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
       lastDotaSyncAt = roster.sync && roster.sync.syncedAt ? roster.sync.syncedAt : new Date().toISOString();
+      isDotaConnected = true;
       const rows = await request('/api/followups');
       followups = Array.isArray(rows) ? rows : (rows.followups || []);
     }
@@ -104,11 +110,11 @@
   }
 
   function updateConnectionState() {
-    $('connectionText').textContent = isDemo ? 'Modo de prueba' : 'DOTA conectada';
-    $('connectionText').parentElement.classList.toggle('connected', !isDemo);
+    $('connectionText').textContent = isDotaConnected ? 'DOTA conectada' : 'DOTA sin conexión';
+    $('connectionText').parentElement.classList.toggle('connected', isDotaConnected);
     $('modeBanner').classList.toggle('hidden', !isDemo);
-    if ($('refreshDotaBtn')) $('refreshDotaBtn').classList.toggle('hidden', isDemo);
-    if ($('dotaSyncStatus')) $('dotaSyncStatus').classList.toggle('hidden', isDemo);
+    if ($('refreshDotaBtn')) $('refreshDotaBtn').classList.remove('hidden');
+    if ($('dotaSyncStatus')) $('dotaSyncStatus').classList.remove('hidden');
     updateDotaSyncStatus(lastDotaSyncAt);
   }
 
@@ -135,11 +141,11 @@
   }
 
   async function refreshDotaRoster(silent) {
-    if (isDemo || dotaSyncInProgress) return;
+    if (dotaSyncInProgress) return;
     dotaSyncInProgress = true;
     const selectedAdvisor = $('agentSelect').value;
     try {
-      const payload = await request('/api/advisors?refresh=1');
+      const payload = await request((isDemo ? '/api/dota' : '/api/advisors') + '?refresh=1');
       const rows = Array.isArray(payload) ? payload : payload.advisors;
       if (!Array.isArray(rows) || !rows.length) throw new Error('La sincronización no devolvió asesores.');
       advisors = rows.map((a) => ({
@@ -156,9 +162,12 @@
       }
       renderReportAgentOptions();
       lastDotaSyncAt = payload.sync && payload.sync.syncedAt ? payload.sync.syncedAt : new Date().toISOString();
-      updateDotaSyncStatus(lastDotaSyncAt);
+      isDotaConnected = true;
+      updateConnectionState();
       if (!silent) showToast('DOTA actualizada correctamente.');
     } catch (error) {
+      isDotaConnected = false;
+      updateConnectionState();
       updateDotaSyncStatus('', error.message || 'Error de conexión');
       if (!silent) showToast(error.message || 'No se pudo actualizar la DOTA.', true);
     } finally {
@@ -167,7 +176,7 @@
   }
 
   function startDotaAutoRefresh() {
-    if (isDemo || dotaSyncTimer) return;
+    if (dotaSyncTimer) return;
     dotaSyncTimer = window.setInterval(() => refreshDotaRoster(true), DOTA_REFRESH_INTERVAL_MS);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && (!lastDotaSyncAt || Date.now() - new Date(lastDotaSyncAt).getTime() >= DOTA_REFRESH_INTERVAL_MS)) {
@@ -581,6 +590,7 @@
     bindEvents();
     try {
       await loadData();
+      updateConnectionState();
       updateDotaSyncStatus(lastDotaSyncAt);
       startDotaAutoRefresh();
       // Prepare the app behind the login selector; no supervisor is chosen yet.
