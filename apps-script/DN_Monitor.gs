@@ -7,17 +7,16 @@ function dnSourceUrls_() {
   ];
 }
 function dnDownloadQualityWorkbook_() {
-  const errors=[];
-  dnSourceUrls_().forEach((url,i)=>{
+  const errors=[], urls=dnSourceUrls_();
+  for(let i=0;i<urls.length;i++){
     try{
-      const r=UrlFetchApp.fetch(url,{followRedirects:true,muteHttpExceptions:true,headers:{Accept:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"}});
+      const r=UrlFetchApp.fetch(urls[i],{followRedirects:true,muteHttpExceptions:true,headers:{Accept:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*"}});
       const bytes=r.getContent(), type=String(r.getHeaders()["Content-Type"]||r.getHeaders()["content-type"]||"");
-      if(r.getResponseCode()>=200&&r.getResponseCode()<300&&bytes&&bytes.length>4&&bytes[0]===80&&bytes[1]===75){errors.success=bytes;return;}
+      if(r.getResponseCode()>=200&&r.getResponseCode()<300&&bytes&&bytes.length>4&&bytes[0]===80&&bytes[1]===75)return bytes;
       errors.push("Intento "+(i+1)+": HTTP "+r.getResponseCode()+", "+type+", "+(bytes?bytes.length:0)+" bytes");
     }catch(e){errors.push("Intento "+(i+1)+": "+e);}
-  });
-  if(!errors.success)throw new Error("SharePoint no entregó un XLSX descargable. "+errors.join(" | "));
-  return errors.success;
+  }
+  throw new Error("SharePoint no entregó un XLSX descargable. "+errors.join(" | "));
 }
 function dnConvertXlsxToSheet_(bytes) {
   const boundary="----DN"+Utilities.getUuid().replace(/-/g,""), meta=JSON.stringify({name:"DN_TEMP_CALIDAD_"+Date.now(),mimeType:"application/vnd.google-apps.spreadsheet"});
@@ -42,7 +41,7 @@ function dnReadQualitySource_() {
     const h=sh.getRange(1,1,1,width).getDisplayValues()[0].map(dnNormalize_);
     const find=(names,fallback)=>{for(const n of names){const i=h.indexOf(dnNormalize_(n));if(i>=0)return i;}return fallback;};
     const c={id:find(["id"],0),monitor:find(["monitor_calidad"],1),dni:find(["dni_asesor"],4),evaluation:find(["fecha_correcta_evaluacion"],9),call:find(["fecha_llamada"],14),sn:find(["sn"],16),number:find(["numero","umero"],20),category:find(["motino_no_retenido_consolidado","motivo_no_retenido_consolidado"],27),detail:find(["motivo_no_retenido_asesor"],31)};
-    if(c.id!==0||c.dni!==4||c.call!==14)throw new Error("Cambió la posición de los encabezados del archivo de calidad.");
+    if(c.id!==0||c.monitor!==1||c.dni!==4||c.evaluation!==9||c.call!==14||c.sn!==16||c.number!==20||c.category!==27||c.detail!==31)throw new Error("Cambió la posición de uno o más encabezados del archivo de calidad.");
     const count=Math.min(last-1,DN_SCAN_ROWS);
     return {rows:sh.getRange(2,1,count,width).getValues(),columns:c};
   }finally{dnDeleteTempFile_(temp);}
