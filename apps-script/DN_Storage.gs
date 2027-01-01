@@ -45,6 +45,8 @@ function dnUpdateFollowup_(b) {
   if(!id||!["Mejoró","No Mejoró"].includes(result)||!note||!DN_SUPERVISORS.includes(actor))return {ok:false,error:"Completa el resultado, la anotación y el supervisor que revisa."};
   const valid=DN_DISCIPLINES.find(v=>dnNormalize_(v)===dnNormalize_(discipline));
   if(result==="No Mejoró"&&!valid)return {ok:false,error:"Selecciona una medida disciplinaria válida para No Mejoró."};
+  const current=dnFindRecord_(dnEnsureSheet_(dnSpreadsheet_(),DN_FOLLOWUPS_SHEET,DN_FOLLOWUP_HEADERS),DN_FOLLOWUP_HEADERS,id);
+  if(current&&dnNormalize_(current.record.category)!==dnNormalize_("Faltas y Tardanzas")&&valid==="Cambio de horario")return {ok:false,error:"El cambio de horario solo aplica a faltas o tardanzas."};
   const sh=dnEnsureSheet_(dnSpreadsheet_(),DN_FOLLOWUPS_SHEET,DN_FOLLOWUP_HEADERS), found=dnFindRecord_(sh,DN_FOLLOWUP_HEADERS,id);
   if(!found)return {ok:false,error:"No se encontró el seguimiento."};
   if(found.record.result)return {ok:false,error:"Este seguimiento ya fue revisado y no puede cerrarse de nuevo."};
