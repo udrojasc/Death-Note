@@ -11,14 +11,21 @@ import {
 
 export default {
   async fetch(request) {
-    const denied = checkApiAccess(request);
-    if (denied) return denied;
-
     const url = new URL(request.url);
     const path = String(url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
     const parts = path.split("/").filter(Boolean);
 
     try {
+      // Public roster only: the source workbook is already anonymously shared.
+      // Follow-up records remain behind the existing API access gate.
+      if (request.method === "GET" && parts.length === 1 && parts[0] === "dota") {
+        const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
+        return json({ advisors, sync: getAdvisorsSyncInfo() });
+      }
+
+      const denied = checkApiAccess(request);
+      if (denied) return denied;
+
       if (request.method === "GET" && parts.length === 1 && parts[0] === "advisors") {
         const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
         return json({ advisors, sync: getAdvisorsSyncInfo() });
