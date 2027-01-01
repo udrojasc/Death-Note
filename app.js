@@ -212,7 +212,6 @@
     $('topAvatar').textContent = $('userAvatar').textContent;
     $('todayLabel').textContent = new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Lima' }).format(new Date());
     $('supervisorSelect').value = name;
-    $('supervisorSelect').disabled = true;
     $('registeredAt').textContent = dateTime(new Date().toISOString());
     renderAgentOptions();
     renderReportAgentOptions();
@@ -225,25 +224,25 @@
 
   function renderAgentOptions() {
     const selectedAgent = $('agentSelect').value;
-    const mode = $('filterMode').value;
     const supervisor = $('supervisorSelect').value;
     const base = $('baseSelect').value;
     const active = advisors.filter(isActive);
-    const options = mode === 'base'
-      ? active.filter((a) => !base || normalizeText(a.base) === normalizeText(base))
-      : active.filter((a) => normalizeText(a.supervisor) === normalizeText(supervisor));
+    const bases = Array.from(new Set(active.map((a) => a.base).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+    $('baseSelect').innerHTML = '<option value="">Todas las bases</option>' + bases.map((b) => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
+    if (bases.includes(base)) $('baseSelect').value = base;
+
+    // Both filters apply together: an adviser must match the selected supervisor AND base.
+    const options = active.filter((a) =>
+      (!supervisor || normalizeText(a.supervisor) === normalizeText(supervisor)) &&
+      (!base || normalizeText(a.base) === normalizeText(base))
+    );
     $('agentSelect').innerHTML = '<option value="">Selecciona un asesor</option>' + options.map((a) =>
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + (a.usuario ? ' · ' + esc(a.usuario) : '') + '</option>'
     ).join('');
     $('agentSelect').disabled = options.length === 0;
     $('agentInfo').textContent = isDotaConnected
-      ? options.length + ' asesor(es) disponible(s) desde Google Sheets.'
+      ? options.length + ' asesor(es) disponible(s) con los filtros seleccionados.'
       : 'No se pudo conectar la dotación real. Se muestran datos de demostración.';
-    const bases = Array.from(new Set(active.map((a) => a.base).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
-    const currentBase = $('baseSelect').value;
-    $('baseSelect').innerHTML = '<option value="">Todas las bases</option>' + bases.map((b) => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
-    if (bases.includes(currentBase)) $('baseSelect').value = currentBase;
-    $('baseFilterWrap').classList.toggle('hidden', mode !== 'base');
     if (options.some((a) => String(a.id) === selectedAgent)) $('agentSelect').value = selectedAgent;
   }
 
@@ -519,7 +518,6 @@
     document.querySelectorAll('.nav-button').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
     document.querySelectorAll('[data-jump-pending]').forEach((button) => button.addEventListener('click', () => { if ($('view-new').classList.contains('hidden')) switchView('new'); $('pendingSection').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
     $('supervisorSelect').addEventListener('change', renderAgentOptions);
-    $('filterMode').addEventListener('change', renderAgentOptions);
     $('baseSelect').addEventListener('change', renderAgentOptions);
     $('pendingOwnerFilter').addEventListener('change', renderPending);
     $('reportAgent').addEventListener('change', renderReport);
@@ -575,8 +573,7 @@
         await saveFollowup(record);
         $('newFollowupForm').reset();
         $('supervisorSelect').value = currentSupervisor;
-        $('filterMode').value = 'supervisor';
-        renderAgentOptions();
+            renderAgentOptions();
         $('registeredAt').textContent = dateTime(new Date().toISOString());
         $('reminderAt').value = localInputDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
         renderAll();
@@ -605,7 +602,6 @@
       // Prepare the app behind the login selector; no supervisor is chosen yet.
       advisors = advisors;
       $('supervisorSelect').value = SUPERVISORS[0];
-      $('supervisorSelect').disabled = true;
       renderAgentOptions();
       renderReportAgentOptions();
       renderAll();
