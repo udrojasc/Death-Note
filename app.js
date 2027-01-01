@@ -235,7 +235,7 @@
     const options = active.filter((a) =>
       (!supervisor || normalizeText(a.supervisor) === normalizeText(supervisor)) &&
       (!base || normalizeText(a.base) === normalizeText(base))
-    );
+    ).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
     $('agentSelect').innerHTML = '<option value="">Selecciona un asesor</option>' + options.map((a) =>
       '<option value="' + esc(a.id) + '">' + esc(a.nombre) + (a.usuario ? ' · ' + esc(a.usuario) : '') + '</option>'
     ).join('');
