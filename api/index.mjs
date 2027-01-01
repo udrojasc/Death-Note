@@ -20,7 +20,11 @@ export default {
       // Follow-up records remain behind the existing API access gate.
       if (request.method === "GET" && parts.length === 1 && parts[0] === "dota") {
         const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
-        return json({ advisors, sync: getAdvisorsSyncInfo() });
+        // Never expose document numbers through the public roster API.
+        const publicAdvisors = advisors.map(({ id, usuario, nombre, estado, supervisor, nuevaBase, base }) => ({
+          id, usuario, nombre, estado, supervisor, nuevaBase, base,
+        }));
+        return json({ advisors: publicAdvisors, sync: getAdvisorsSyncInfo() });
       }
 
       const denied = checkApiAccess(request);
@@ -28,7 +32,11 @@ export default {
 
       if (request.method === "GET" && parts.length === 1 && parts[0] === "advisors") {
         const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
-        return json({ advisors, sync: getAdvisorsSyncInfo() });
+        // Never expose document numbers through the public roster API.
+        const publicAdvisors = advisors.map(({ id, usuario, nombre, estado, supervisor, nuevaBase, base }) => ({
+          id, usuario, nombre, estado, supervisor, nuevaBase, base,
+        }));
+        return json({ advisors: publicAdvisors, sync: getAdvisorsSyncInfo() });
       }
 
       if (parts.length === 1 && parts[0] === "followups" && request.method === "GET") {
