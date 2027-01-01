@@ -18,6 +18,10 @@
   let followups = [];
   let editingFollowupId = '';
   let toastTimer = null;
+  let dotaSyncTimer = null;
+  let dotaSyncInProgress = false;
+  let lastDotaSyncAt = '';
+  const DOTA_REFRESH_INTERVAL_MS = Math.max(60_000, Number(config.dotaRefreshIntervalMs) || 300_000);
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -85,6 +89,7 @@
     } else {
       const roster = await request('/api/advisors');
       advisors = Array.isArray(roster) ? roster : (roster.advisors || []);
+      lastDotaSyncAt = roster.sync && roster.sync.syncedAt ? roster.sync.syncedAt : new Date().toISOString();
       const rows = await request('/api/followups');
       followups = Array.isArray(rows) ? rows : (rows.followups || []);
     }
@@ -99,9 +104,76 @@
   }
 
   function updateConnectionState() {
-    $('connectionText').textContent = isDemo ? 'Modo de prueba' : 'Servicio conectado';
+    $('connectionText').textContent = isDemo ? 'Modo de prueba' : 'DOTA conectada';
     $('connectionText').parentElement.classList.toggle('connected', !isDemo);
     $('modeBanner').classList.toggle('hidden', !isDemo);
+    if ($('refreshDotaBtn')) $('refreshDotaBtn').classList.toggle('hidden', isDemo);
+    if ($('dotaSyncStatus')) $('dotaSyncStatus').classList.toggle('hidden', isDemo);
+    updateDotaSyncStatus(lastDotaSyncAt);
+  }
+
+  function updateDotaSyncStatus(timestamp, error) {
+    const node = $('dotaSyncStatus');
+    if (!node) return;
+    node.classList.toggle('sync-error', !!error);
+    if (error) {
+      node.textContent = 'DOTA: error de sincronización';
+      node.title = error;
+      return;
+    }
+    if (!timestamp) {
+      node.textContent = 'DOTA: pendiente';
+      node.title = 'Esperando la primera sincronización.';
+      return;
+    }
+    const date = new Date(timestamp);
+    const label = Number.isNaN(date.getTime())
+      ? '—'
+      : new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' }).format(date);
+    node.textContent = 'DOTA actualizada ' + label;
+    node.title = 'Última sincronización: ' + dateTime(timestamp);
+  }
+
+  async function refreshDotaRoster(silent) {
+    if (isDemo || dotaSyncInProgress) return;
+    dotaSyncInProgress = true;
+    const selectedAdvisor = $('agentSelect').value;
+    try {
+      const payload = await request('/api/advisors?refresh=1');
+      const rows = Array.isArray(payload) ? payload : payload.advisors;
+      if (!Array.isArray(rows) || !rows.length) throw new Error('La sincronización no devolvió asesores.');
+      advisors = rows.map((a) => ({
+        id: a.id || a.usuario,
+        usuario: a.usuario || '',
+        nombre: a.nombre || a.apellidosYNombres || a['Apellidos y Nombres'] || a.usuario || 'Asesor sin nombre',
+        supervisor: String(a.supervisor || a['Supervisor'] || '').trim(),
+        base: String(a.nuevaBase || a['Nueva Base'] || a.base || '').trim(),
+        estado: String(a.estado || a['Estado'] || 'Activo').trim()
+      }));
+      renderAgentOptions();
+      if (selectedAdvisor && Array.from($('agentSelect').options).some((option) => option.value === selectedAdvisor)) {
+        $('agentSelect').value = selectedAdvisor;
+      }
+      renderReportAgentOptions();
+      lastDotaSyncAt = payload.sync && payload.sync.syncedAt ? payload.sync.syncedAt : new Date().toISOString();
+      updateDotaSyncStatus(lastDotaSyncAt);
+      if (!silent) showToast('DOTA actualizada correctamente.');
+    } catch (error) {
+      updateDotaSyncStatus('', error.message || 'Error de conexión');
+      if (!silent) showToast(error.message || 'No se pudo actualizar la DOTA.', true);
+    } finally {
+      dotaSyncInProgress = false;
+    }
+  }
+
+  function startDotaAutoRefresh() {
+    if (isDemo || dotaSyncTimer) return;
+    dotaSyncTimer = window.setInterval(() => refreshDotaRoster(true), DOTA_REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && (!lastDotaSyncAt || Date.now() - new Date(lastDotaSyncAt).getTime() >= DOTA_REFRESH_INTERVAL_MS)) {
+        refreshDotaRoster(true);
+      }
+    });
   }
 
   function renderLogin() {
@@ -134,6 +206,7 @@
   }
 
   function renderAgentOptions() {
+    const selectedAgent = $('agentSelect').value;
     const mode = $('filterMode').value;
     const supervisor = $('supervisorSelect').value;
     const base = $('baseSelect').value;
@@ -153,7 +226,7 @@
     $('baseSelect').innerHTML = '<option value="">Todas las bases</option>' + bases.map((b) => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
     if (bases.includes(currentBase)) $('baseSelect').value = currentBase;
     $('baseFilterWrap').classList.toggle('hidden', mode !== 'base');
-    $('agentSelect').value = '';
+    if (options.some((a) => String(a.id) === selectedAgent)) $('agentSelect').value = selectedAgent;
   }
 
   function renderReportAgentOptions() {
@@ -436,6 +509,7 @@
     $('supervisorDay').addEventListener('change', renderSupervisorDashboard);
     $('supervisorMonth').addEventListener('change', renderSupervisorDashboard);
     $('refreshSupervisorStats').addEventListener('click', renderSupervisorDashboard);
+    $('refreshDotaBtn').addEventListener('click', () => refreshDotaRoster(false));
     $('exportBtn').addEventListener('click', exportReport);
     $('pendingOverdue').addEventListener('click', (event) => {
       const button = event.target.closest('[data-review]');
@@ -507,6 +581,8 @@
     bindEvents();
     try {
       await loadData();
+      updateDotaSyncStatus(lastDotaSyncAt);
+      startDotaAutoRefresh();
       // Prepare the app behind the login selector; no supervisor is chosen yet.
       advisors = advisors;
       $('supervisorSelect').value = SUPERVISORS[0];
