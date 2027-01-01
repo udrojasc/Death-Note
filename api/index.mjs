@@ -2,6 +2,7 @@ import {
   checkApiAccess,
   createFollowup,
   getAdvisors,
+  getAdvisorsSyncInfo,
   getFollowups,
   json,
   serverError,
@@ -19,7 +20,8 @@ export default {
 
     try {
       if (request.method === "GET" && parts.length === 1 && parts[0] === "advisors") {
-        return json({ advisors: await getAdvisors() });
+        const advisors = await getAdvisors({ refresh: url.searchParams.get("refresh") === "1" });
+        return json({ advisors, sync: getAdvisorsSyncInfo() });
       }
 
       if (parts.length === 1 && parts[0] === "followups" && request.method === "GET") {
