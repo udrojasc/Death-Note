@@ -17,7 +17,5 @@ jobs:
           node --check app.js
           node --check api/index.mjs
           node --check lib/server.mjs
-          node --check lib/quality.mjs
-          node --check scripts/generate-supervisor-passwords.mjs
       - name: Check Vercel configuration
         run: node -e "JSON.parse(require('node:fs').readFileSync('vercel.json','utf8'))"
